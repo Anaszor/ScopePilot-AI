@@ -116,7 +116,10 @@ export class ApiService {
       });
 
       if (!response.ok || !response.body) {
-        throw new Error(`API returned status ${response.status}`);
+        const bodyText = await response.text().catch(() => '');
+        throw new Error(
+          `API returned status ${response.status}${bodyText ? `: ${bodyText.slice(0, 200)}` : ''}`,
+        );
       }
 
       const reader = response.body.getReader();
