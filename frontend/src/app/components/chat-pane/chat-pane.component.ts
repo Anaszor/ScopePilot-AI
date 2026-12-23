@@ -1,5 +1,13 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  ViewChild,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import { ApiService } from '../../services/api.service';
@@ -11,53 +19,109 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
   imports: [CommonModule, FormsModule, AgentTraceComponent],
   template: `
     <aside
-      class="flex flex-col h-full bg-white border-r border-slate-200/90 min-h-0"
+      class="flex flex-col h-full bg-white lg:border-r border-slate-200/90 min-h-0"
     >
+      <!-- Top Bar -->
       <div
-        class="px-4 py-3 border-b border-slate-200/80 flex items-center justify-between gap-2 shrink-0"
+        class="px-3.5 sm:px-4 py-2.5 sm:py-3 border-b border-slate-200/80 flex items-center justify-between gap-2 shrink-0"
       >
-        <div>
+        <div class="min-w-0">
           <h2 class="text-xs font-bold uppercase tracking-[0.06em] text-ink-900">
-            Discovery Interview
+            AI Consulting Chat
           </h2>
-          <p class="text-[11px] text-slate-500">
-            Describe your initiative — our 6-agent consulting team will scope &amp; model it.
+          <p class="text-[11px] text-slate-500 truncate">
+            @if (api.activeProposal()) {
+              Ask follow-up questions or request scope/budget recalculations.
+            } @else {
+              Describe your project — ask questions, scope, and model ROI live.
+            }
           </p>
         </div>
-        @if (hasConversation() && !api.activeProposal()) {
-          <button
-            id="generate-proposal-now-btn"
-            type="button"
-            class="sp-btn-accent shrink-0"
-            [disabled]="api.isStreaming()"
-            (click)="generateNow()"
-          >
-            Generate Proposal Now
-          </button>
-        }
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          @if (hasConversation() && !api.activeProposal()) {
+            <button
+              id="generate-proposal-now-btn"
+              type="button"
+              class="sp-btn-accent px-2.5 sm:px-3 py-1.5 text-[11px]"
+              [disabled]="api.isStreaming()"
+              (click)="generateNow()"
+            >
+              Generate Now
+            </button>
+          } @else if (api.activeProposal()) {
+            <button
+              id="regenerate-proposal-btn"
+              type="button"
+              class="sp-btn-secondary px-2.5 py-1.5 text-[11px]"
+              [disabled]="api.isStreaming()"
+              (click)="generateNow()"
+            >
+              Recalculate
+            </button>
+          }
+        </div>
       </div>
 
+      <!-- Mobile Sessions Dropdown (visible only < md when sessions exist) -->
+      @if (api.sessions().length > 0) {
+        <div class="md:hidden px-3.5 py-2 border-b border-slate-100 bg-slate-50/70 shrink-0">
+          <select
+            aria-label="Recent advisory sessions mobile"
+            class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-ink-800 focus:border-brand-600 focus:outline-none"
+            [value]="api.sessionId() ?? ''"
+            (change)="onSessionSelect($event)"
+          >
+            <option value="">Switch Recent Session ({{ api.sessions().length }})</option>
+            @for (sess of api.sessions(); track sess.id) {
+              <option [value]="sess.id">{{ sess.title }}</option>
+            }
+          </select>
+        </div>
+      }
+
       <!-- Messages scroll container -->
-      <div class="flex-1 overflow-y-auto px-4 py-4 space-y-4 min-h-0">
+      <div
+        #messagesContainer
+        class="flex-1 overflow-y-auto px-3.5 sm:px-4 py-4 space-y-3.5 min-h-0"
+      >
         @if (api.messages().length === 0) {
-          <div class="space-y-4 pt-2">
-            <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <div class="space-y-4 pt-1">
+            @if (!api.isLiveAiActive()) {
+              <div
+                class="rounded-xl border border-brand-200/80 bg-brand-50/50 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+              >
+                <div class="text-xs text-ink-800 leading-relaxed">
+                  <span class="font-bold text-brand-800">Want live frontier AI?</span>
+                  Connect your Gemini, OpenAI, or Claude key for unrestricted real-time consulting chat.
+                </div>
+                <button
+                  type="button"
+                  class="sp-btn-accent shrink-0 self-start sm:self-center"
+                  (click)="api.showAiModal.set(true)"
+                >
+                  Connect AI Key
+                </button>
+              </div>
+            }
+
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-3.5 sm:p-4">
               <p class="text-xs font-semibold text-ink-900 mb-1">
-                Start with a rough project idea
+                Start chatting with your AI Solutions Architect
               </p>
               <p class="text-xs text-slate-600 leading-relaxed">
-                Our Interviewer Agent will ask 3–5 focused clarifying questions
-                (with one-click quick replies) or launch the full feasibility
-                &amp; financial pipeline immediately.
+                Type any question or project idea below. ScopePilot clarifies missing
+                requirements, runs deterministic financial &amp; feasibility math, and
+                stays in the chat to answer follow-up questions.
               </p>
             </div>
 
             <div class="space-y-2">
-              <p class="sp-kpi-label">Example Consulting Briefs</p>
+              <p class="sp-kpi-label">Quick Ideas to Try</p>
               @for (starter of starterPrompts; track starter.label) {
                 <button
                   type="button"
-                  class="w-full text-left rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 hover:border-brand-600/60 hover:bg-brand-50/30 transition"
+                  class="w-full text-left rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 hover:border-brand-600/60 hover:bg-brand-50/30 active:bg-brand-50 transition"
                   [disabled]="api.isStreaming()"
                   (click)="sendStarter(starter.prompt)"
                 >
@@ -79,16 +143,16 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
             [ngClass]="msg.role === 'user' ? 'items-end' : 'items-start'"
           >
             <div
-              class="max-w-[92%] rounded-xl px-3.5 py-2.5 text-xs leading-relaxed"
+              class="max-w-[92%] sm:max-w-[90%] rounded-2xl px-3.5 py-2.5 text-[13px] sm:text-xs leading-relaxed"
               [ngClass]="
                 msg.role === 'user'
-                  ? 'bg-ink-900 text-white'
-                  : 'bg-slate-50 border border-slate-200 text-ink-800'
+                  ? 'bg-ink-900 text-white rounded-br-md'
+                  : 'bg-slate-50 border border-slate-200/90 text-ink-800 rounded-bl-md'
               "
             >
               <div
-                class="whitespace-pre-line"
-                [innerHTML]="formatBasicMarkdown(msg.content)"
+                class="space-y-1.5 break-words"
+                [innerHTML]="formatRichMarkdown(msg.content)"
               ></div>
             </div>
 
@@ -99,14 +163,12 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
                   <div
                     class="rounded-xl border border-slate-200 bg-white p-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
                   >
-                    <div class="flex items-center justify-between gap-2 mb-1">
-                      <span
-                        class="text-[10px] font-semibold uppercase tracking-wider text-brand-700"
-                      >
-                        {{ formatDimension(q.dimension) }}
-                      </span>
-                    </div>
-                    <p class="text-xs font-semibold text-ink-900">
+                    <span
+                      class="text-[10px] font-semibold uppercase tracking-wider text-brand-700"
+                    >
+                      {{ formatDimension(q.dimension) }}
+                    </span>
+                    <p class="text-xs font-semibold text-ink-900 mt-0.5">
                       {{ q.question }}
                     </p>
                     <p class="text-[11px] text-slate-500 mt-0.5 mb-2">
@@ -116,7 +178,7 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
                       @for (chip of q.quick_replies; track chip) {
                         <button
                           type="button"
-                          class="rounded-full border px-2.5 py-1 text-[11px] font-medium transition"
+                          class="rounded-full border px-3 py-1.5 text-[11px] font-medium transition active:scale-[0.98]"
                           [ngClass]="
                             isChipSelected(q.id, chip)
                               ? 'border-brand-600 bg-brand-600 text-white'
@@ -132,14 +194,14 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
                 }
 
                 @if (selectedChipCount() > 0) {
-                  <div class="flex items-center justify-between gap-2 pt-1">
+                  <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
                     <span class="text-[11px] text-slate-600">
-                      {{ selectedChipCount() }} selection(s) ready to submit
+                      {{ selectedChipCount() }} selection(s) ready
                     </span>
                     <button
                       id="submit-quick-replies-btn"
                       type="button"
-                      class="sp-btn-accent"
+                      class="sp-btn-accent w-full sm:w-auto"
                       [disabled]="api.isStreaming()"
                       (click)="submitSelectedChips()"
                     >
@@ -152,14 +214,57 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
           </div>
         }
 
+        <!-- Live Streaming Thinking Indicator -->
+        @if (api.isStreaming()) {
+          <div class="flex items-start">
+            <div
+              class="inline-flex items-center gap-2 rounded-2xl rounded-bl-md border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600"
+            >
+              <span class="h-2 w-2 rounded-full bg-brand-600 animate-pulse"></span>
+              <span>{{ latestAgentStatus() }}</span>
+            </div>
+          </div>
+        }
+
+        <!-- Mobile CTA to open generated Proposal Dashboard -->
+        @if (api.activeProposal() && !api.isStreaming()) {
+          <div class="lg:hidden pt-1">
+            <button
+              type="button"
+              class="w-full rounded-xl bg-brand-600 px-4 py-2.5 text-xs font-semibold text-white flex items-center justify-between shadow-sm active:bg-brand-700"
+              (click)="api.setMobileView('proposal')"
+            >
+              <span>Open Full Feasibility &amp; Budget Dashboard</span>
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
+        }
+
         @if (api.errorMessage(); as err) {
           <div
-            class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800"
+            class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 break-words"
           >
             {{ err }}
           </div>
         }
       </div>
+
+      <!-- Post-Proposal Quick Follow-Up Suggestions -->
+      @if (api.activeProposal() && !api.isStreaming()) {
+        <div
+          class="px-3.5 sm:px-4 py-2 border-t border-slate-100 bg-slate-50/70 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0"
+        >
+          @for (prompt of followupChips; track prompt) {
+            <button
+              type="button"
+              class="shrink-0 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:border-brand-600 hover:text-brand-700 transition"
+              (click)="sendStarter(prompt)"
+            >
+              {{ prompt }}
+            </button>
+          }
+        </div>
+      }
 
       <!-- Collapsible Live SSE Agent Trace -->
       <sp-agent-trace />
@@ -169,23 +274,28 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
         class="p-3 border-t border-slate-200 bg-white shrink-0 space-y-2"
         (ngSubmit)="onSubmit()"
       >
-        <div class="flex items-center gap-2">
-          <label for="region-select" class="text-[11px] font-medium text-slate-500">
-            Rate Region:
-          </label>
-          <select
-            id="region-select"
-            name="region"
-            [(ngModel)]="selectedRegion"
-            class="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-ink-800 focus:border-brand-600 focus:outline-none"
-          >
-            <option value="">Auto-detect</option>
-            <option value="MENA">MENA</option>
-            <option value="North America">North America</option>
-            <option value="Western Europe">Western Europe</option>
-            <option value="APAC">APAC</option>
-            <option value="LATAM">LATAM</option>
-          </select>
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <label for="region-select" class="text-[11px] font-medium text-slate-500">
+              Region:
+            </label>
+            <select
+              id="region-select"
+              name="region"
+              [(ngModel)]="selectedRegion"
+              class="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-ink-800 focus:border-brand-600 focus:outline-none"
+            >
+              <option value="">Auto-detect</option>
+              <option value="MENA">MENA</option>
+              <option value="North America">North America</option>
+              <option value="Western Europe">Western Europe</option>
+              <option value="APAC">APAC</option>
+              <option value="LATAM">LATAM</option>
+            </select>
+          </div>
+          <span class="text-[10px] text-slate-400 hidden sm:inline">
+            Enter to send · Shift+Enter for new line
+          </span>
         </div>
 
         <div class="flex items-end gap-2">
@@ -195,17 +305,17 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
             rows="2"
             [(ngModel)]="draftMessage"
             (keydown.enter)="onEnterKey($event)"
-            placeholder="Describe your project idea, constraints, or answer clarifying questions..."
-            class="flex-1 resize-none rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-ink-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none"
+            placeholder="Ask a question, describe your project, or request changes..."
+            class="flex-1 resize-none rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm sm:text-xs text-ink-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none"
             [disabled]="api.isStreaming()"
           ></textarea>
           <button
             id="send-message-btn"
             type="submit"
-            class="sp-btn-primary h-[54px] px-4"
+            class="sp-btn-primary h-[48px] sm:h-[52px] px-4 rounded-xl shrink-0"
             [disabled]="api.isStreaming() || !draftMessage.trim()"
           >
-            {{ api.isStreaming() ? 'Running...' : 'Send' }}
+            {{ api.isStreaming() ? '...' : 'Send' }}
           </button>
         </div>
       </form>
@@ -214,6 +324,8 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
 })
 export class ChatPaneComponent {
   readonly api = inject(ApiService);
+  @ViewChild('messagesContainer') messagesContainer?: ElementRef<HTMLDivElement>;
+
   draftMessage = '';
   selectedRegion = '';
 
@@ -224,14 +336,23 @@ export class ChatPaneComponent {
     () => Object.keys(this.selectedChips()).length,
   );
 
+  readonly latestAgentStatus = computed(() => {
+    const events = this.api.traceEvents();
+    if (events.length === 0) {
+      return 'Consulting agents thinking...';
+    }
+    const last = events[events.length - 1];
+    return `${last.agent}: ${last.message}`;
+  });
+
   readonly starterPrompts = [
     {
-      label: 'Warehouse & Order Management (Discovery Demo)',
+      label: 'Warehouse & Order Management',
       prompt:
         "I want a system to manage my company's warehouses and orders, not sure where to start.",
     },
     {
-      label: 'Multi-Clinic Telemedicine Platform (Full Context)',
+      label: 'Multi-Clinic Telemedicine Platform',
       prompt:
         'We need a HIPAA-compliant telemedicine & patient booking platform for 8 clinics (400 staff, 12,000 patients) in North America, web + mobile app, EHR & Stripe payment integration, balanced budget $220k.',
     },
@@ -241,6 +362,35 @@ export class ChatPaneComponent {
         'Scoping a cross-border digital wallet and merchant QR settlement platform for 5,000+ users in MENA with PDPL & PCI-DSS compliance, ERP accounting sync, web + mobile app.',
     },
   ];
+
+  readonly followupChips = [
+    'How can we cut CapEx cost?',
+    'Compare MVP vs Balanced',
+    'What are the top compliance risks?',
+    'Walk me through Phase 1 timeline',
+    'Recalculate for Western Europe',
+  ];
+
+  constructor() {
+    effect(() => {
+      // Trigger smooth scroll whenever messages or streaming status update
+      this.api.messages();
+      this.api.isStreaming();
+      setTimeout(() => {
+        const el = this.messagesContainer?.nativeElement;
+        if (el) {
+          el.scrollTop = el.scrollHeight;
+        }
+      }, 30);
+    });
+  }
+
+  onSessionSelect(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
+    if (value) {
+      void this.api.selectSession(value);
+    }
+  }
 
   sendStarter(prompt: string): void {
     void this.api.sendMessage(
@@ -271,7 +421,7 @@ export class ChatPaneComponent {
   generateNow(): void {
     const text =
       this.draftMessage.trim() ||
-      'Proceed with best-practice benchmark assumptions and generate the complete executive advisory proposal now.';
+      'Recalculate and generate the complete executive advisory proposal with current scope and best-practice assumptions.';
     this.draftMessage = '';
     this.selectedChips.set({});
     void this.api.sendMessage(text, true, this.selectedRegion || undefined);
@@ -313,11 +463,41 @@ export class ChatPaneComponent {
     return dim.replace(/_/g, ' & ');
   }
 
-  formatBasicMarkdown(text: string): string {
+  formatRichMarkdown(text: string): string {
     const escaped = text
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;');
-    return escaped.replace(/\*\*(.+?)\*\*/g, '<strong class="font-semibold">$1</strong>');
+    const lines = escaped.split('\n');
+    const htmlParts: string[] = [];
+    let inList = false;
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      const formatted = line
+        .replace(/\*\*(.+?)\*\*/g, '<strong class="font-semibold">$1</strong>')
+        .replace(/\*(.+?)\*/g, '<em>$1</em>')
+        .replace(/`([^`]+)`/g, '<code class="px-1 py-0.5 rounded bg-black/10 font-mono text-[11px]">$1</code>');
+
+      if (line.startsWith('- ') || line.startsWith('• ')) {
+        if (!inList) {
+          htmlParts.push('<ul class="list-disc pl-4 space-y-1">');
+          inList = true;
+        }
+        htmlParts.push(`<li>${formatted.slice(2)}</li>`);
+      } else {
+        if (inList) {
+          htmlParts.push('</ul>');
+          inList = false;
+        }
+        if (formatted) {
+          htmlParts.push(`<p>${formatted}</p>`);
+        }
+      }
+    }
+    if (inList) {
+      htmlParts.push('</ul>');
+    }
+    return htmlParts.join('');
   }
 }

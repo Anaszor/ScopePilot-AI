@@ -1,5 +1,5 @@
-import { HttpClient } from '@angular/common/http';
-import { Injectable, inject, signal } from '@angular/core';
+import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 import {
@@ -15,6 +15,24 @@ import {
   SessionSummary,
 } from '../models/proposal.model';
 
+export type LlmProviderOption = 'builtin' | 'gemini' | 'openai' | 'anthropic';
+
+export interface LlmConnectionConfig {
+  provider: LlmProviderOption;
+  model: string;
+  apiKey: string;
+  verified: boolean;
+}
+
+const LLM_STORAGE_KEY = 'scopepilot_llm_config_v1';
+
+const DEFAULT_LLM_CONFIG: LlmConnectionConfig = {
+  provider: 'builtin',
+  model: 'gemini-2.0-flash',
+  apiKey: '',
+  verified: false,
+};
+
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private readonly http = inject(HttpClient);
@@ -29,6 +47,91 @@ export class ApiService {
   readonly errorMessage = signal<string | null>(null);
   readonly health = signal<HealthResponse | null>(null);
   readonly sessions = signal<SessionSummary[]>([]);
+
+  // Mobile responsive pane switcher + Live AI modal state
+  readonly mobileView = signal<'chat' | 'proposal'>('chat');
+  readonly hasUnreadProposal = signal<boolean>(false);
+  readonly showAiModal = signal<boolean>(false);
+  readonly llmConfig = signal<LlmConnectionConfig>(this.loadStoredLlmConfig());
+
+  readonly isLiveAiActive = computed(() => {
+    const cfg = this.llmConfig();
+    if (cfg.provider !== 'builtin' && cfg.apiKey.trim().length > 0) {
+      return true;
+    }
+    const h = this.health();
+    return h !== null && !h.demo_mode && h.llm_provider !== 'demo';
+  });
+
+  readonly activeModelLabel = computed(() => {
+    const cfg = this.llmConfig();
+    if (cfg.provider !== 'builtin' && cfg.apiKey.trim().length > 0) {
+      const names: Record<string, string> = {
+        gemini: 'Gemini',
+        openai: 'OpenAI',
+        anthropic: 'Claude',
+      };
+      return `${names[cfg.provider] ?? cfg.provider} · ${cfg.model}`;
+    }
+    const h = this.health();
+    if (h && !h.demo_mode && h.llm_provider !== 'demo') {
+      return h.llm_provider;
+    }
+    return 'Connect Live AI';
+  });
+
+  private loadStoredLlmConfig(): LlmConnectionConfig {
+    try {
+      const raw = localStorage.getItem(LLM_STORAGE_KEY);
+      if (!raw) {
+        return { ...DEFAULT_LLM_CONFIG };
+      }
+      const parsed = JSON.parse(raw) as Partial<LlmConnectionConfig>;
+      return {
+        provider: parsed.provider ?? 'builtin',
+        model: parsed.model ?? 'gemini-2.0-flash',
+        apiKey: parsed.apiKey ?? '',
+        verified: Boolean(parsed.verified),
+      };
+    } catch {
+      return { ...DEFAULT_LLM_CONFIG };
+    }
+  }
+
+  saveLlmConfig(config: LlmConnectionConfig): void {
+    this.llmConfig.set(config);
+    try {
+      if (config.provider === 'builtin' || !config.apiKey.trim()) {
+        localStorage.removeItem(LLM_STORAGE_KEY);
+      } else {
+        localStorage.setItem(LLM_STORAGE_KEY, JSON.stringify(config));
+      }
+    } catch {
+      // Ignore storage quota / private-mode restrictions
+    }
+  }
+
+  async testLlmConnection(
+    provider: Exclude<LlmProviderOption, 'builtin'>,
+    model: string,
+    apiKey: string,
+  ): Promise<{ connected: boolean; provider: string; model: string }> {
+    const headers = new HttpHeaders({ 'X-LLM-API-Key': apiKey.trim() });
+    return firstValueFrom(
+      this.http.post<{ connected: boolean; provider: string; model: string }>(
+        `${this.apiBase}/llm/test`,
+        { provider, model, api_key: '' },
+        { headers },
+      ),
+    );
+  }
+
+  setMobileView(view: 'chat' | 'proposal'): void {
+    this.mobileView.set(view);
+    if (view === 'proposal') {
+      this.hasUnreadProposal.set(false);
+    }
+  }
 
   async loadHealth(): Promise<void> {
     try {
@@ -79,6 +182,8 @@ export class ApiService {
     this.activeProposal.set(null);
     this.selectedOptionKey.set('balanced');
     this.errorMessage.set(null);
+    this.hasUnreadProposal.set(false);
+    this.mobileView.set('chat');
   }
 
   async sendMessage(
@@ -103,10 +208,20 @@ export class ApiService {
     };
     this.messages.update((prev) => [...prev, optimisticMsg]);
 
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    const cfg = this.llmConfig();
+    if (cfg.provider !== 'builtin' && cfg.apiKey.trim()) {
+      headers['X-LLM-Provider'] = cfg.provider;
+      headers['X-LLM-Model'] = cfg.model;
+      headers['X-LLM-API-Key'] = cfg.apiKey.trim();
+    }
+
     try {
       const response = await fetch(`${this.apiBase}/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           session_id: this.sessionId(),
           message: trimmed,
@@ -185,6 +300,14 @@ export class ApiService {
         ...prev,
         payload as unknown as AgentTraceEvent,
       ]);
+    } else if (eventName === 'message') {
+      const assistantMsg: ChatMessage = {
+        id: `asst-${Date.now()}`,
+        role: 'assistant',
+        content: String(payload['assistant_reply'] ?? ''),
+        created_at: new Date().toISOString(),
+      };
+      this.messages.update((prev) => [...prev, assistantMsg]);
     } else if (eventName === 'clarification') {
       const assistantMsg: ChatMessage = {
         id: `asst-${Date.now()}`,
@@ -206,6 +329,9 @@ export class ApiService {
       this.messages.update((prev) => [...prev, assistantMsg]);
       this.activeProposal.set(proposal);
       this.selectedOptionKey.set(proposal.recommended_option_key);
+      if (this.mobileView() === 'chat') {
+        this.hasUnreadProposal.set(true);
+      }
     } else if (eventName === 'error') {
       this.errorMessage.set(
         String(payload['message'] ?? 'Multi-agent pipeline failed.'),

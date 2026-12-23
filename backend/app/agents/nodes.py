@@ -13,6 +13,7 @@ from typing import Any
 from uuid import uuid4
 
 from app.agents.prompts import (
+    ADVISOR_SYSTEM_PROMPT,
     ARCHITECT_SYSTEM_PROMPT,
     CRITIC_SYSTEM_PROMPT,
     ESTIMATOR_SYSTEM_PROMPT,
@@ -448,31 +449,277 @@ def _build_clarifying_questions(ctx: dict[str, Any]) -> list[dict[str, Any]]:
 # ==============================================================================
 
 
+GREETING_PATTERNS = re.compile(
+    r"^(?:hi|hello|hey|salam|marhaba|good\s+(?:morning|afternoon|evening)|how\s+are\s+you|"
+    r"what\s+can\s+you\s+do|who\s+are\s+you|help|test)[\s!?.]*$",
+    flags=re.IGNORECASE,
+)
+
+REBUILD_KEYWORDS = (
+    "recalculate",
+    "regenerate",
+    "rebuild",
+    "re-estimate",
+    "reestimate",
+    "update proposal",
+    "new proposal",
+    "rerun",
+    "re-run",
+    "switch region",
+    "change region",
+    "change budget",
+    "new budget",
+    "add integration",
+    "remove mobile",
+    "add mobile",
+)
+
+
+def _is_greeting_or_general_chat(message: str, user_turns: int, existing_proposal: dict[str, Any] | None) -> bool:
+    if existing_proposal is not None or user_turns > 1:
+        return False
+    stripped = message.strip()
+    if GREETING_PATTERNS.match(stripped):
+        return True
+    return len(stripped.split()) <= 3 and not any(
+        kw in stripped.lower() for kws in DOMAIN_KEYWORDS.values() for kw in kws
+    )
+
+
+def _wants_proposal_rebuild(message: str) -> bool:
+    lower = message.lower()
+    return any(kw in lower for kw in REBUILD_KEYWORDS)
+
+
+def _build_proposal_followup_fallback(question: str, proposal: dict[str, Any]) -> str:
+    """Build a crisp, proposal-grounded analytical reply when no external LLM key is attached."""
+    q = question.lower()
+    title = proposal.get("project_title", "this initiative")
+    fin = proposal.get("financials", {})
+    feas = proposal.get("feasibility", {})
+    opts = proposal.get("delivery_options", [])
+    mvp = next((o for o in opts if o.get("option_key") == "mvp"), opts[0] if opts else {})
+    bal = next((o for o in opts if o.get("option_key") == "balanced"), opts[0] if opts else {})
+    ent = next((o for o in opts if o.get("option_key") == "enterprise"), opts[-1] if opts else {})
+
+    if any(k in q for k in ("cost", "budget", "cheaper", "cut", "reduce", "save", "capex", "price", "expensive")):
+        savings = proposal.get("cost_optimizations", [])
+        lines = [
+            f"To lower the initial investment for **{title}** (currently **${fin.get('capex_usd', 0):,.0f}** CapEx on Balanced):",
+            f"- **Start with the MVP tier:** Drops CapEx to **${mvp.get('budget', {}).get('total_capex_usd', 0):,.0f}** over **{mvp.get('timeline_weeks', 10)} weeks** while validating core workflows first.",
+        ]
+        for co in savings[:3]:
+            lines.append(
+                f"- **{co['title']}** (~**${co['estimated_savings_usd']:,.0f}** savings): {co['approach']}"
+            )
+        lines.append(
+            "\nWant me to re-estimate the full report with a tighter budget or different region? Just say **\"recalculate with $100k budget\"** or **\"switch region to APAC\"**."
+        )
+        return "\n".join(lines)
+
+    if any(k in q for k in ("risk", "gap", "security", "compliance", "legal", "gdpr", "hipaa", "pdpl", "audit")):
+        risks = proposal.get("risks", [])[:3]
+        gaps = proposal.get("gap_analysis", [])[:3]
+        lines = [f"Key risk & compliance highlights for **{title}**:"]
+        for r in risks:
+            lines.append(f"- **[{r['severity']}] {r['category']}:** {r['risk']} *Mitigation:* {r['mitigation']}")
+        lines.append("\n**Top Blind-Spot Gaps to Close Early:**")
+        for g in gaps:
+            lines.append(f"- **{g['title']} ({g['severity']}):** {g['recommended_action']}")
+        return "\n".join(lines)
+
+    if any(k in q for k in ("timeline", "roadmap", "phase", "week", "schedule", "quick win", "fast", "launch")):
+        phases = proposal.get("roadmap", [])
+        qws = proposal.get("quick_wins", [])
+        lines = [f"Delivery timeline for **{title}** (**{bal.get('timeline_weeks', 16)} weeks** Balanced):"]
+        for p in phases:
+            lines.append(
+                f"- **Phase {p['phase_number']} (W{p['start_week']}–W{p['end_week']}): {p['name']}** — Exit: {p['exit_criteria']}"
+            )
+        if qws:
+            lines.append("\n**Fastest 1–2 Week Quick Wins:**")
+            for qw in qws[:2]:
+                lines.append(f"- **{qw['title']}** ({qw['timeframe_weeks']}w, ${qw['estimated_cost_usd']:,.0f}): {qw['expected_impact']}")
+        return "\n".join(lines)
+
+    if any(k in q for k in ("roi", "payback", "feasib", "verdict", "score", "pillar", "financial")):
+        pillars = feas.get("pillars", [])
+        pillar_str = ", ".join(f"{p['pillar']} **{p['score']}/100**" for p in pillars)
+        return (
+            f"**{title}** scored **{feas.get('overall_score', 0)}/100** (**{feas.get('verdict', 'Conditional Go')}**).\n"
+            f"- **5-Pillar Breakdown:** {pillar_str}\n"
+            f"- **Financials:** CapEx **${fin.get('capex_usd', 0):,.0f}**, Monthly OpEx **${fin.get('monthly_opex_usd', 0):,.0f}/mo**, "
+            f"3-Year ROI **{fin.get('roi_percent', 0):.1f}%**, Payback **{fin.get('payback_months') or '36+'} months**.\n"
+            f"- **Justification:** {feas.get('verdict_justification', '')}\n\n"
+            "You can also stress-test cost overruns or delays live in the **Budget, ROI & What-If** tab."
+        )
+
+    if any(k in q for k in ("mvp", "enterprise", "option", "compare", "build", "buy", "hybrid")):
+        bvb = proposal.get("build_vs_buy", {})
+        return (
+            f"Comparison across all 3 tiers for **{title}**:\n"
+            f"- **MVP:** ${mvp.get('budget', {}).get('total_capex_usd', 0):,.0f} CapEx · {mvp.get('timeline_weeks', 10)} wks · {mvp.get('team_size', 4)} FTE\n"
+            f"- **Balanced (Recommended):** ${bal.get('budget', {}).get('total_capex_usd', 0):,.0f} CapEx · {bal.get('timeline_weeks', 16)} wks · {bal.get('team_size', 6)} FTE\n"
+            f"- **Enterprise:** ${ent.get('budget', {}).get('total_capex_usd', 0):,.0f} CapEx · {ent.get('timeline_weeks', 26)} wks · {ent.get('team_size', 9)} FTE\n\n"
+            f"**Build vs. Buy Recommendation:** **{bvb.get('recommended_strategy', 'Hybrid')}** — {bvb.get('rationale', '')}"
+        )
+
+    return (
+        f"Here is where **{title}** stands right now:\n"
+        f"- **Verdict:** **{feas.get('verdict', 'Conditional Go')}** ({feas.get('overall_score', 0)}/100)\n"
+        f"- **Balanced Option:** **${fin.get('capex_usd', 0):,.0f}** CapEx · **${fin.get('monthly_opex_usd', 0):,.0f}/mo** OpEx · **{fin.get('roi_percent', 0):.1f}%** 3-Yr ROI\n\n"
+        "Ask me anything specific about **cutting costs**, **risks & compliance**, **timeline & quick wins**, **MVP vs. Enterprise**, "
+        "or say **\"recalculate\"** with new requirements to generate an updated proposal. *(Tip: connect a Gemini, OpenAI, or Claude API key via **AI Model** in the top bar for unrestricted frontier LLM conversation!)*"
+    )
+
+
 async def interviewer_node(state: ScopePilotState) -> dict[str, Any]:
-    """Extract discovery context; ask 3-5 targeted questions if criteria are incomplete."""
+    """Handle greetings, post-proposal conversational consulting, discovery interview, or launch pipeline."""
     t0 = time.perf_counter()
     traces = list(state.get("trace_events", []))
+    router = get_llm_router()
+    user_msg = str(state.get("user_message", "")).strip()
+    history = list(state.get("conversation_history", []))
+    existing_proposal = state.get("existing_proposal")
+    force_generate = bool(state.get("force_generate", False))
+    user_turns = sum(1 for m in history if m.get("role") == "user")
+
+    # 1. Natural conversational greeting before a project brief is given
+    if not force_generate and _is_greeting_or_general_chat(user_msg, user_turns, existing_proposal):
+        traces.append(_trace("Advisor", "started", "Responding to client greeting..."))
+        fallback_greeting = (
+            "Hello! I'm **ScopePilot AI**, your multi-agent solutions architect and feasibility advisor.\n\n"
+            "Tell me about the software, AI, or digital transformation project you're considering — even a rough one-line idea is enough. "
+            "I'll ask a few targeted scoping questions, then generate:\n"
+            "- **3 concrete delivery options** (MVP, Balanced, Enterprise) + **Build vs. Buy vs. Hybrid**\n"
+            "- **5-Pillar Feasibility Study** (`Go` / `Conditional Go` / `No-Go`)\n"
+            "- **Deterministic CapEx, Cloud OpEx, ROI, Payback & What-If sensitivity model**\n"
+            "- **Exportable Executive PDF & 7-sheet Excel workbook**\n\n"
+            "What are you looking to build?"
+        )
+        reply = await router.complete_text(
+            agent_name="advisor_greeting",
+            system_prompt=ADVISOR_SYSTEM_PROMPT,
+            messages=history,
+            fallback_text=fallback_greeting,
+        )
+        elapsed = int((time.perf_counter() - t0) * 1000)
+        traces.append(
+            _trace(
+                "Advisor",
+                "completed",
+                f"Replied conversationally ({router.active_provider}).",
+                duration_ms=elapsed,
+            )
+        )
+        return {
+            "discovery_context": state.get("discovery_context", {}),
+            "is_followup_chat": True,
+            "needs_clarification": False,
+            "assistant_reply": reply,
+            "clarifying_questions": [],
+            "trace_events": traces,
+        }
+
+    # 2. Conversational follow-up consulting on an already-generated proposal
+    if existing_proposal is not None and not force_generate and not _wants_proposal_rebuild(user_msg):
+        traces.append(
+            _trace(
+                "Advisor",
+                "started",
+                f"Answering follow-up question grounded in active proposal ({router.active_provider})...",
+            )
+        )
+        compact_context = {
+            "project_title": existing_proposal.get("project_title"),
+            "discovery_context": existing_proposal.get("discovery_context"),
+            "feasibility": {
+                "overall_score": existing_proposal.get("feasibility", {}).get("overall_score"),
+                "verdict": existing_proposal.get("feasibility", {}).get("verdict"),
+                "verdict_justification": existing_proposal.get("feasibility", {}).get("verdict_justification"),
+                "pillars": [
+                    {"pillar": p["pillar"], "score": p["score"], "status": p["status"], "summary": p["summary"]}
+                    for p in existing_proposal.get("feasibility", {}).get("pillars", [])
+                ],
+            },
+            "financials": {
+                k: existing_proposal.get("financials", {}).get(k)
+                for k in (
+                    "capex_usd",
+                    "monthly_opex_usd",
+                    "three_year_tco_usd",
+                    "net_three_year_value_usd",
+                    "roi_percent",
+                    "payback_months",
+                )
+            },
+            "options_summary": [
+                {
+                    "name": o["name"],
+                    "timeline_weeks": o["timeline_weeks"],
+                    "team_size": o["team_size"],
+                    "capex_usd": o["budget"]["total_capex_usd"],
+                    "monthly_opex_usd": o["budget"]["total_monthly_opex_usd"],
+                    "scope_highlights": o["scope_highlights"],
+                }
+                for o in existing_proposal.get("delivery_options", [])
+            ],
+            "build_vs_buy": existing_proposal.get("build_vs_buy"),
+            "quick_wins": existing_proposal.get("quick_wins"),
+            "cost_optimizations": existing_proposal.get("cost_optimizations"),
+            "gap_analysis": existing_proposal.get("gap_analysis"),
+            "risks": existing_proposal.get("risks"),
+        }
+        system_with_ctx = (
+            f"{ADVISOR_SYSTEM_PROMPT}\n\nACTIVE PROPOSAL CONTEXT (deterministic ground truth):\n"
+            f"{json.dumps(compact_context)}"
+        )
+        fallback_reply = _build_proposal_followup_fallback(user_msg, existing_proposal)
+        reply = await router.complete_text(
+            agent_name="advisor_followup",
+            system_prompt=system_with_ctx,
+            messages=history,
+            fallback_text=fallback_reply,
+        )
+        elapsed = int((time.perf_counter() - t0) * 1000)
+        traces.append(
+            _trace(
+                "Advisor",
+                "completed",
+                f"Answered follow-up grounded in active proposal ({router.active_provider}).",
+                duration_ms=elapsed,
+            )
+        )
+        return {
+            "discovery_context": state.get("discovery_context", {}),
+            "is_followup_chat": True,
+            "needs_clarification": False,
+            "assistant_reply": reply,
+            "clarifying_questions": [],
+            "trace_events": traces,
+        }
+
+    # 3. Discovery scoping & proposal generation pipeline
     traces.append(
         _trace("Interviewer", "started", "Analyzing client brief across 6 discovery dimensions...")
     )
-
-    history = list(state.get("conversation_history", []))
     ctx = _extract_discovery_context(
         history=history,
         existing=state.get("discovery_context", {}),
         region_override=state.get("region_override"),
     )
-
-    user_turns = sum(1 for m in history if m.get("role") == "user")
-    force_generate = bool(state.get("force_generate", False))
     missing_count = len(ctx["missing_dimensions"])
 
-    # Ask clarifying questions only when criteria are incomplete, not forced, and under 2 turns
-    needs_clarification = (not force_generate) and (missing_count >= 3) and (user_turns < 2)
+    # Ask clarifying questions only when criteria are incomplete, not forced, no prior proposal, and under 2 turns
+    needs_clarification = (
+        (not force_generate)
+        and (existing_proposal is None)
+        and (missing_count >= 3)
+        and (user_turns < 2)
+    )
 
     if needs_clarification:
         questions = _build_clarifying_questions(ctx)
-        router = get_llm_router()
         fallback_reply = (
             f"I've mapped your initial brief to **{DOMAIN_LABELS.get(ctx['domain'], ctx['project_title'])}**. "
             "Before our architecture, financial modeling, and risk agents build your 3 delivery options "
@@ -484,6 +731,7 @@ async def interviewer_node(state: ScopePilotState) -> dict[str, Any]:
             system_prompt=INTERVIEWER_SYSTEM_PROMPT,
             user_prompt=json.dumps(
                 {
+                    "conversation": history[-6:],
                     "raw_idea": ctx["raw_idea"],
                     "captured_dimensions": ctx["captured_dimensions"],
                     "missing_dimensions": ctx["missing_dimensions"],
@@ -499,7 +747,7 @@ async def interviewer_node(state: ScopePilotState) -> dict[str, Any]:
             _trace(
                 "Interviewer",
                 "completed",
-                f"Prepared {len(final_questions)} targeted discovery questions.",
+                f"Prepared {len(final_questions)} targeted discovery questions ({router.active_provider}).",
                 detail={
                     "captured": ctx["captured_dimensions"],
                     "missing": ctx["missing_dimensions"],
@@ -509,6 +757,7 @@ async def interviewer_node(state: ScopePilotState) -> dict[str, Any]:
         )
         return {
             "discovery_context": ctx,
+            "is_followup_chat": False,
             "needs_clarification": True,
             "assistant_reply": reply,
             "clarifying_questions": final_questions,
@@ -531,6 +780,7 @@ async def interviewer_node(state: ScopePilotState) -> dict[str, Any]:
     )
     return {
         "discovery_context": ctx,
+        "is_followup_chat": False,
         "needs_clarification": False,
         "clarifying_questions": [],
         "trace_events": traces,

@@ -130,3 +130,33 @@ async def test_full_discovery_to_proposal_and_exports_flow() -> None:
         json_res = await client.get(f"/api/proposals/{proposal_id}/export?format=json")
         assert json_res.status_code == 200
         assert json_res.json()["proposal_id"] == proposal_id
+
+        # Turn 3: follow-up conversational question grounded in active proposal
+        r3 = await client.post(
+            "/api/chat",
+            json={
+                "session_id": session_id,
+                "message": "How can we cut the CapEx cost?",
+            },
+        )
+        assert r3.status_code == 200
+        events_3 = _parse_sse_stream(r3.text)
+        msg_evt = next(e for e in events_3 if e["event"] == "message")
+        assert "MVP" in msg_evt["data"]["assistant_reply"]
+
+
+@pytest.mark.asyncio
+async def test_greeting_chat_and_llm_test_validation() -> None:
+    await seed_database()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        r_hi = await client.post("/api/chat", json={"message": "hello"})
+        assert r_hi.status_code == 200
+        events = _parse_sse_stream(r_hi.text)
+        msg_evt = next(e for e in events if e["event"] == "message")
+        assert "ScopePilot" in msg_evt["data"]["assistant_reply"]
+
+        r_bad = await client.post(
+            "/api/llm/test",
+            json={"provider": "gemini", "model": "gemini-2.0-flash", "api_key": ""},
+        )
+        assert r_bad.status_code == 400

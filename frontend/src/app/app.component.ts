@@ -12,7 +12,7 @@ import { ApiService } from './services/api.service';
   templateUrl: './app.component.html',
 })
 export class AppComponent implements OnInit {
-  private readonly api = inject(ApiService);
+  readonly api = inject(ApiService);
 
   ngOnInit(): void {
     void this.api.loadHealth();

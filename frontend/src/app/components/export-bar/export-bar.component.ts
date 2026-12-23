@@ -8,31 +8,31 @@ import { ApiService } from '../../services/api.service';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="flex flex-wrap items-center gap-2">
+    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
       <a
         id="export-pdf-link"
         [href]="api.getExportUrl(proposalId, 'pdf')"
         target="_blank"
         rel="noopener"
-        class="sp-btn-primary"
+        class="sp-btn-primary px-2.5 sm:px-3.5 py-1.5"
       >
-        Export PDF Report
+        PDF <span class="hidden sm:inline">Report</span>
       </a>
       <a
         id="export-xlsx-link"
         [href]="api.getExportUrl(proposalId, 'xlsx')"
         target="_blank"
         rel="noopener"
-        class="sp-btn-secondary"
+        class="sp-btn-secondary px-2.5 sm:px-3.5 py-1.5"
       >
-        Export Excel (.xlsx)
+        Excel <span class="hidden sm:inline">(.xlsx)</span>
       </a>
       <a
         id="export-json-link"
         [href]="api.getExportUrl(proposalId, 'json')"
         target="_blank"
         rel="noopener"
-        class="sp-btn-secondary"
+        class="sp-btn-secondary px-2.5 sm:px-3.5 py-1.5"
       >
         JSON
       </a>

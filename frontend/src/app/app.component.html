@@ -1,12 +1,57 @@
-<div class="h-screen flex flex-col overflow-hidden bg-[#F6F8FB]">
+<div class="h-[100dvh] flex flex-col overflow-hidden bg-[#F6F8FB]">
   <sp-header />
 
+  <!-- Desktop split-screen (lg+) / Mobile active-pane full height (< lg) -->
   <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0 overflow-hidden">
-    <div class="lg:col-span-5 xl:col-span-4 min-h-0 h-full overflow-hidden">
+    <div
+      class="lg:col-span-5 xl:col-span-4 min-h-0 h-full overflow-hidden"
+      [class.hidden]="api.mobileView() !== 'chat'"
+      [class.lg:block]="true"
+    >
       <sp-chat-pane />
     </div>
-    <div class="lg:col-span-7 xl:col-span-8 min-h-0 h-full overflow-hidden">
+
+    <div
+      class="lg:col-span-7 xl:col-span-8 min-h-0 h-full overflow-hidden"
+      [class.hidden]="api.mobileView() !== 'proposal'"
+      [class.lg:block]="true"
+    >
       <sp-proposal-dashboard />
     </div>
   </div>
+
+  <!-- Mobile Sticky Bottom Switcher (< lg) -->
+  <nav
+    aria-label="Mobile view switcher"
+    class="lg:hidden shrink-0 border-t border-slate-200 bg-white px-3 py-2 grid grid-cols-2 gap-2"
+  >
+    <button
+      id="mobile-nav-chat"
+      type="button"
+      class="rounded-xl py-2.5 text-xs font-semibold transition flex items-center justify-center gap-2"
+      [class.bg-ink-900]="api.mobileView() === 'chat'"
+      [class.text-white]="api.mobileView() === 'chat'"
+      [class.bg-slate-100]="api.mobileView() !== 'chat'"
+      [class.text-slate-700]="api.mobileView() !== 'chat'"
+      (click)="api.setMobileView('chat')"
+    >
+      <span>Consulting Chat</span>
+    </button>
+
+    <button
+      id="mobile-nav-proposal"
+      type="button"
+      class="relative rounded-xl py-2.5 text-xs font-semibold transition flex items-center justify-center gap-2"
+      [class.bg-ink-900]="api.mobileView() === 'proposal'"
+      [class.text-white]="api.mobileView() === 'proposal'"
+      [class.bg-slate-100]="api.mobileView() !== 'proposal'"
+      [class.text-slate-700]="api.mobileView() !== 'proposal'"
+      (click)="api.setMobileView('proposal')"
+    >
+      <span>Proposal Dashboard</span>
+      @if (api.hasUnreadProposal()) {
+        <span class="h-2.5 w-2.5 rounded-full bg-emerald-500"></span>
+      }
+    </button>
+  </nav>
 </div>

@@ -17,6 +17,8 @@ class ScopePilotState(TypedDict, total=False):
 
     # Discovery & Interviewer outputs
     discovery_context: dict[str, Any]
+    existing_proposal: dict[str, Any] | None
+    is_followup_chat: bool
     needs_clarification: bool
     assistant_reply: str
     clarifying_questions: list[dict[str, Any]]

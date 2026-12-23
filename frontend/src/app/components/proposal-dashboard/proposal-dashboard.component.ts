@@ -26,27 +26,30 @@ type DashboardTab = 'overview' | 'feasibility' | 'budget' | 'roadmap';
       @if (api.activeProposal(); as proposal) {
         <!-- Sticky Dashboard Top Bar -->
         <div
-          class="bg-white border-b border-slate-200/90 px-5 py-3.5 shrink-0 space-y-3"
+          class="bg-white border-b border-slate-200/90 px-3.5 sm:px-5 py-3 sm:py-3.5 shrink-0 space-y-2.5 sm:space-y-3"
         >
-          <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 sm:gap-3">
             <div class="min-w-0">
-              <div class="text-[11px] font-semibold uppercase tracking-wider text-brand-700">
+              <div class="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-brand-700">
                 Executive Advisory Proposal
               </div>
-              <h2 class="text-base font-bold text-ink-900 truncate">
+              <h2 class="text-sm sm:text-base font-bold text-ink-900 truncate">
                 {{ proposal.project_title }}
               </h2>
             </div>
             <sp-export-bar [proposalId]="proposal.proposal_id" />
           </div>
 
-          <!-- Tab Navigation -->
-          <nav class="flex flex-wrap gap-1.5" aria-label="Proposal sections">
+          <!-- Horizontally Scrollable Tab Navigation on Mobile -->
+          <nav
+            class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 -mx-1 px-1"
+            aria-label="Proposal sections"
+          >
             @for (tab of tabs; track tab.key) {
               <button
                 [id]="'tab-' + tab.key"
                 type="button"
-                class="rounded-lg px-3.5 py-1.5 text-xs font-semibold transition"
+                class="shrink-0 whitespace-nowrap rounded-lg px-3 sm:px-3.5 py-1.5 text-xs font-semibold transition"
                 [ngClass]="
                   activeTab() === tab.key
                     ? 'bg-ink-900 text-white'
@@ -61,7 +64,7 @@ type DashboardTab = 'overview' | 'feasibility' | 'budget' | 'roadmap';
         </div>
 
         <!-- Tab Body -->
-        <div class="flex-1 overflow-y-auto p-5 lg:p-6 min-h-0">
+        <div class="flex-1 overflow-y-auto p-3.5 sm:p-5 lg:p-6 min-h-0">
           @switch (activeTab()) {
             @case ('overview') {
               <sp-overview-tab [proposal]="proposal" />
@@ -80,21 +83,30 @@ type DashboardTab = 'overview' | 'feasibility' | 'budget' | 'roadmap';
       } @else {
         <!-- Executive Empty State -->
         <div
-          class="flex-1 flex items-center justify-center p-8 overflow-y-auto"
+          class="flex-1 flex items-center justify-center p-5 sm:p-8 overflow-y-auto"
         >
-          <div class="max-w-xl w-full space-y-6">
+          <div class="max-w-xl w-full space-y-5 sm:space-y-6">
             <div class="space-y-2">
               <div class="sp-kpi-label text-brand-700">
                 Multi-Agent Consulting Architecture
               </div>
-              <h2 class="text-2xl font-bold tracking-[-0.02em] text-ink-900">
+              <h2 class="text-xl sm:text-2xl font-bold tracking-[-0.02em] text-ink-900">
                 From vague idea to board-ready feasibility study in minutes.
               </h2>
-              <p class="text-sm text-slate-600 leading-relaxed">
-                Start a brief on the left to activate ScopePilot AI's six
+              <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                Start a conversation in Consulting Chat to activate ScopePilot AI's
                 specialized LangGraph agents, Qdrant hybrid RAG blueprints, and
                 deterministic FastMCP financial tools.
               </p>
+              <div class="lg:hidden pt-2">
+                <button
+                  type="button"
+                  class="sp-btn-accent"
+                  (click)="api.setMobileView('chat')"
+                >
+                  ← Go to Consulting Chat
+                </button>
+              </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">

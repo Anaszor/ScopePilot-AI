@@ -19,8 +19,8 @@ from app.agents.state import ScopePilotState
 
 
 def _route_after_interviewer(state: ScopePilotState) -> str:
-    """Stop after Interviewer if clarifying questions are needed; else run full pipeline."""
-    if state.get("needs_clarification", False):
+    """Stop after Interviewer if clarifying questions or conversational follow-up reply was produced."""
+    if state.get("needs_clarification", False) or state.get("is_followup_chat", False):
         return END
     return "architect"
 

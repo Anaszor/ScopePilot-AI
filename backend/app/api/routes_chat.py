@@ -1,4 +1,4 @@
-"""Chat and Session API routes with Server-Sent Events (SSE) live agent tracing."""
+"""Chat, Session, and Live LLM Connection API routes with Server-Sent Events (SSE) tracing."""
 
 from __future__ import annotations
 
@@ -9,8 +9,9 @@ from datetime import datetime
 from typing import Any
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -18,6 +19,12 @@ from sqlalchemy.orm import selectinload
 from app.agents.graph import stream_scopepilot_pipeline
 from app.db.models import Message, Proposal, Session
 from app.db.session import AsyncSessionLocal, get_db
+from app.llm.router import (
+    LLMRuntimeOverride,
+    get_llm_router,
+    reset_request_llm_override,
+    set_request_llm_override,
+)
 from app.schemas.proposal import (
     ChatMessageDTO,
     ChatRequest,
@@ -35,14 +42,50 @@ def _sse_event(event_type: str, payload: dict[str, Any]) -> str:
     return f"event: {event_type}\ndata: {json.dumps(payload, default=str)}\n\n"
 
 
+class LLMTestRequest(BaseModel):
+    """Request payload to validate a user-provided live LLM provider & model."""
+
+    provider: str = Field(min_length=2, max_length=32)
+    model: str = Field(default="", max_length=120)
+    api_key: str = Field(default="", max_length=512)
+
+
+@router.post("/llm/test")
+async def test_llm_connection(
+    payload: LLMTestRequest,
+    x_llm_api_key: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Verify live Gemini, OpenAI, Anthropic, or Ollama credentials without storing them."""
+    key = (x_llm_api_key or payload.api_key or "").strip()
+    try:
+        return await get_llm_router().test_connection(
+            provider=payload.provider,
+            model=payload.model,
+            api_key=key,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Provider connection failed ({exc.__class__.__name__}): {str(exc)[:220]}",
+        ) from exc
+
+
 @router.post("/chat")
-async def chat_stream(request: ChatRequest, db: AsyncSession = Depends(get_db)) -> StreamingResponse:
-    """Process a user prompt through the 6-agent LangGraph workflow and stream SSE updates."""
+async def chat_stream(
+    request: ChatRequest,
+    db: AsyncSession = Depends(get_db),
+    x_llm_provider: str | None = Header(default=None),
+    x_llm_model: str | None = Header(default=None),
+    x_llm_api_key: str | None = Header(default=None),
+) -> StreamingResponse:
+    """Process a user prompt through the multi-agent LangGraph workflow and stream SSE updates."""
     session_obj: Session | None = None
     if request.session_id:
         res = await db.execute(
             select(Session)
-            .options(selectinload(Session.messages))
+            .options(selectinload(Session.messages), selectinload(Session.proposals))
             .where(Session.id == request.session_id)
         )
         session_obj = res.scalar_one_or_none()
@@ -57,11 +100,17 @@ async def chat_stream(request: ChatRequest, db: AsyncSession = Depends(get_db)) 
         db.add(session_obj)
         await db.flush()
         existing_messages: list[dict[str, str]] = []
+        existing_proposal: dict[str, Any] | None = None
     else:
         existing_messages = [
             {"role": m.role, "content": m.content}
             for m in sorted(session_obj.messages, key=lambda x: x.created_at)
         ]
+        existing_proposal = (
+            dict(session_obj.proposals[-1].report_json)
+            if session_obj.proposals
+            else None
+        )
 
     user_msg = Message(
         session_id=session_obj.id,
@@ -77,29 +126,40 @@ async def chat_stream(request: ChatRequest, db: AsyncSession = Depends(get_db)) 
     existing_ctx = dict(session_obj.discovery_context or {})
     conversation_history = existing_messages + [{"role": "user", "content": request.message.strip()}]
 
-    async def event_generator() -> AsyncGenerator[str, None]:
-        yield _sse_event(
-            "session",
-            {
-                "session_id": session_id,
-                "user_message_id": user_msg.id,
-            },
+    llm_override: LLMRuntimeOverride | None = None
+    if x_llm_provider and x_llm_provider.strip().lower() in {"openai", "gemini", "anthropic", "ollama"}:
+        llm_override = LLMRuntimeOverride(
+            provider=x_llm_provider.strip().lower(),
+            model=(x_llm_model or "").strip(),
+            api_key=(x_llm_api_key or "").strip(),
         )
 
-        initial_state = {
-            "session_id": session_id,
-            "proposal_id": str(uuid4()),
-            "user_message": request.message.strip(),
-            "conversation_history": conversation_history,
-            "force_generate": request.force_generate,
-            "region_override": request.region_override,
-            "discovery_context": existing_ctx,
-            "critic_retries": 0,
-            "trace_events": [],
-        }
-
-        final_state: dict[str, Any] = {}
+    async def event_generator() -> AsyncGenerator[str, None]:
+        token = set_request_llm_override(llm_override)
         try:
+            yield _sse_event(
+                "session",
+                {
+                    "session_id": session_id,
+                    "user_message_id": user_msg.id,
+                },
+            )
+
+            initial_state = {
+                "session_id": session_id,
+                "proposal_id": str(uuid4()),
+                "user_message": request.message.strip(),
+                "conversation_history": conversation_history,
+                "force_generate": request.force_generate,
+                "region_override": request.region_override,
+                "discovery_context": existing_ctx,
+                "existing_proposal": existing_proposal,
+                "is_followup_chat": False,
+                "critic_retries": 0,
+                "trace_events": [],
+            }
+
+            final_state: dict[str, Any] = {}
             async for item in stream_scopepilot_pipeline(initial_state):
                 if item["type"] == "trace":
                     yield _sse_event("trace", item["data"])
@@ -111,7 +171,7 @@ async def chat_stream(request: ChatRequest, db: AsyncSession = Depends(get_db)) 
                 sess = sess_res.scalar_one()
                 discovery_ctx = final_state.get("discovery_context", existing_ctx)
                 sess.discovery_context = discovery_ctx
-                if discovery_ctx.get("project_title"):
+                if discovery_ctx.get("project_title") and not final_state.get("is_followup_chat"):
                     sess.title = str(discovery_ctx["project_title"])[:255]
 
                 assistant_reply = str(final_state.get("assistant_reply", ""))
@@ -154,13 +214,22 @@ async def chat_stream(request: ChatRequest, db: AsyncSession = Depends(get_db)) 
                         report_json=final_proposal,
                     )
                     write_db.add(proposal_row)
-                else:
+                elif final_state.get("needs_clarification"):
                     sess.status = "awaiting_clarification"
 
                 sess.updated_at = datetime.utcnow()
                 await write_db.commit()
 
-            if final_state.get("needs_clarification"):
+            if final_state.get("is_followup_chat"):
+                yield _sse_event(
+                    "message",
+                    {
+                        "session_id": session_id,
+                        "assistant_reply": final_state.get("assistant_reply", ""),
+                        "llm_provider_used": get_llm_router().active_provider,
+                    },
+                )
+            elif final_state.get("needs_clarification"):
                 yield _sse_event(
                     "clarification",
                     {
@@ -184,6 +253,8 @@ async def chat_stream(request: ChatRequest, db: AsyncSession = Depends(get_db)) 
         except Exception as exc:
             logger.exception("Error during SSE chat pipeline for session %s", session_id)
             yield _sse_event("error", {"message": str(exc), "session_id": session_id})
+        finally:
+            reset_request_llm_override(token)
 
     return StreamingResponse(
         event_generator(),

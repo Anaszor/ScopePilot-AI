@@ -500,6 +500,8 @@ export class BudgetRoiTabComponent implements AfterViewInit, OnChanges, OnDestro
       '#CBD5E1',
     ];
 
+    const isCompactViewport = typeof window !== 'undefined' && window.innerWidth < 640;
+
     this.budgetChart = new Chart(this.budgetCanvas.nativeElement, {
       type: 'doughnut',
       data: {
@@ -516,10 +518,10 @@ export class BudgetRoiTabComponent implements AfterViewInit, OnChanges, OnDestro
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        cutout: '62%',
+        cutout: '60%',
         plugins: {
           legend: {
-            position: 'right',
+            position: isCompactViewport ? 'bottom' : 'right',
             labels: { boxWidth: 10, font: { size: 10 }, color: '#334155' },
           },
         },
