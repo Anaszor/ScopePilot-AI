@@ -1,0 +1,9 @@
+target-version = "py311"
+line-length = 120
+
+[lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["B008", "E402", "E501"]
+
+[lint.isort]
+known-first-party = ["app", "mcp_server", "ml_training"]
