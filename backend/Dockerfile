@@ -15,6 +15,7 @@ RUN pip install --no-cache-dir --upgrade pip \
 
 COPY backend /workspace/backend
 COPY mcp_server /workspace/mcp_server
+COPY ml_training/dataset /workspace/ml_training/dataset
 
 EXPOSE 8000
 

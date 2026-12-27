@@ -23,6 +23,7 @@ frontend/.cache/
 ml_training/artifacts/
 ml_training/checkpoints/
 ml_training/dataset/*.jsonl
+!ml_training/dataset/scopepilot_feasibility_dataset.jsonl
 
 # Env & secrets
 .env
