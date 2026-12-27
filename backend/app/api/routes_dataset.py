@@ -1,9 +1,10 @@
 """Dataset & Empirical Evidence Explorer API.
 
-Exposes ScopePilot's 3,199 bundled records:
+Exposes ScopePilot's 3,271 bundled records across 11 empirical sources + synthetic suite:
 1. Empirical Software Effort Benchmarks (1,030 real historical IT projects across 9 PROMISE/SEACRAFT suites)
 2. Software Requirements & NFR Corpus (969 real expert-labeled requirements from PROMISE_exp)
-3. ScopePilot Deterministic Feasibility Dataset (1,200 Go / Conditional Go / No-Go scenarios)
+3. Stack Overflow 2026 Regional Developer Compensation & Consulting Rate Benchmarks (72 Region x Role tiers from 12,806 valid salaries / 30,903 respondents)
+4. ScopePilot Deterministic Feasibility Dataset (1,200 Go / Conditional Go / No-Go scenarios)
 """
 
 from __future__ import annotations
@@ -31,6 +32,14 @@ _DOWNLOAD_ALLOWLIST: dict[tuple[str, str], tuple[str, str]] = {
     ("requirements", "jsonl"): (
         "benchmarks/software_requirements_promise.jsonl",
         "scopepilot_promise_exp_requirements.jsonl",
+    ),
+    ("rates", "csv"): (
+        "benchmarks/stackoverflow_2026_rate_benchmarks.csv",
+        "scopepilot_stackoverflow_2026_rates.csv",
+    ),
+    ("rates", "jsonl"): (
+        "benchmarks/stackoverflow_2026_rate_benchmarks.jsonl",
+        "scopepilot_stackoverflow_2026_rates.jsonl",
     ),
 }
 
@@ -78,12 +87,13 @@ async def get_dataset_catalog() -> dict[str, Any]:
 
 @router.get("/benchmarks")
 async def get_empirical_benchmarks(
-    dataset: str = Query(default="effort", pattern="^(effort|requirements)$"),
+    dataset: str = Query(default="effort", pattern="^(effort|requirements|rates)$"),
     source: str | None = Query(default=None),
     category: str | None = Query(default=None),
-    limit: int = Query(default=50, ge=1, le=200),
+    region: str | None = Query(default=None),
+    limit: int = Query(default=60, ge=1, le=200),
 ) -> dict[str, Any]:
-    """Return real peer-reviewed PROMISE / SEACRAFT effort projects or PROMISE_exp requirements."""
+    """Return real PROMISE effort projects, PROMISE_exp requirements, or Stack Overflow 2026 rates."""
     dataset_dir = _resolve_dataset_dir()
     if dataset == "effort":
         records = _load_jsonl(dataset_dir / "benchmarks" / "effort_benchmarks.jsonl")
@@ -98,6 +108,24 @@ async def get_empirical_benchmarks(
             "total_records": len(records),
             "filtered_count": len(filtered),
             "filter_distribution": dict(sorted(source_counts.items(), key=lambda x: -x[1])),
+            "samples": filtered[:limit],
+        }
+
+    if dataset == "rates":
+        records = _load_jsonl(
+            dataset_dir / "benchmarks" / "stackoverflow_2026_rate_benchmarks.jsonl"
+        )
+        region_counts = Counter(str(r.get("region", "Global")) for r in records)
+        filtered = records
+        if region and region.lower() != "all":
+            filtered = [
+                r for r in filtered if str(r.get("region", "")).lower() == region.lower()
+            ]
+        return {
+            "dataset": "rates",
+            "total_records": len(records),
+            "filtered_count": len(filtered),
+            "filter_distribution": dict(region_counts),
             "samples": filtered[:limit],
         }
 
@@ -148,10 +176,10 @@ async def get_dataset_summary(
 
 @router.get("/download")
 async def download_dataset(
-    dataset: str = Query(default="feasibility", pattern="^(feasibility|effort|requirements)$"),
+    dataset: str = Query(default="feasibility", pattern="^(feasibility|effort|requirements|rates)$"),
     format: str = Query(default="csv", pattern="^(csv|jsonl)$"),
 ) -> FileResponse:
-    """Download any bundled dataset (feasibility, effort benchmarks, or requirements) as CSV or JSONL."""
+    """Download any bundled dataset (feasibility, effort, requirements, or Stack Overflow 2026 rates)."""
     dataset_dir = _resolve_dataset_dir()
     rel_path, download_name = _DOWNLOAD_ALLOWLIST[(dataset, format)]
     target = (dataset_dir / rel_path).resolve()

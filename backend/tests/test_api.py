@@ -355,7 +355,8 @@ async def test_empirical_benchmark_catalog_and_downloads() -> None:
         cat = cat_res.json()
         assert cat["summary"]["total_empirical_projects"] >= 1000
         assert cat["summary"]["total_empirical_requirements"] == 969
-        assert cat["summary"]["empirical_source_count"] == 10
+        assert cat["summary"]["total_empirical_rate_benchmarks"] >= 70
+        assert cat["summary"]["empirical_source_count"] == 11
 
         eff_res = await client.get("/api/dataset/benchmarks?dataset=effort&source=kitchenham&limit=20")
         assert eff_res.status_code == 200
@@ -372,9 +373,20 @@ async def test_empirical_benchmark_catalog_and_downloads() -> None:
         assert req["filtered_count"] == 125
         assert all(s["category_name"] == "Security" for s in req["samples"])
 
+        rates_res = await client.get("/api/dataset/benchmarks?dataset=rates&region=MENA&limit=20")
+        assert rates_res.status_code == 200
+        rates = rates_res.json()
+        assert rates["total_records"] >= 70
+        assert rates["filtered_count"] >= 5
+        assert all(s["region"] == "MENA" for s in rates["samples"])
+
         eff_csv = await client.get("/api/dataset/download?dataset=effort&format=csv")
         assert eff_csv.status_code == 200
         assert "actual_effort_hours" in eff_csv.text.splitlines()[0]
+
+        rates_csv = await client.get("/api/dataset/download?dataset=rates&format=csv")
+        assert rates_csv.status_code == 200
+        assert "implied_consulting_rate_usd" in rates_csv.text.splitlines()[0]
 
         req_jsonl = await client.get("/api/dataset/download?dataset=requirements&format=jsonl")
         assert req_jsonl.status_code == 200

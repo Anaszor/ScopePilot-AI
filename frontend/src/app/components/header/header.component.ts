@@ -12,6 +12,7 @@ import {
   DatasetSummary,
   EffortBenchmarkSample,
   LlmProviderOption,
+  RateBenchmarkSample,
   RateCardItem,
   RequirementBenchmarkSample,
   WorkspaceDefaults,
@@ -564,10 +565,10 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
           <div class="flex items-start justify-between gap-3 shrink-0">
             <div>
               <h2 class="text-sm font-bold text-[var(--sp-text)]">
-                Empirical Benchmarks &amp; Dataset Explorer ({{ datasetCatalog()?.summary?.total_all_records ?? 3199 }} Records)
+                Empirical Benchmarks &amp; Dataset Explorer ({{ datasetCatalog()?.summary?.total_all_records ?? 3271 }} Records)
               </h2>
               <p class="text-xs text-[var(--sp-text-muted)] mt-0.5">
-                10 peer-reviewed PROMISE / SEACRAFT research datasets (1,030 real IT projects + 969 software requirements) plus 1,200 deterministic feasibility cases.
+                11 empirical sources: 9 PROMISE/SEACRAFT effort suites (1,030 projects), PROMISE_exp (969 requirements), Stack Overflow 2026 Survey (12,806 salaries → 72 regional rate tiers), plus 1,200 feasibility cases.
               </p>
             </div>
             <button
@@ -592,7 +593,19 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
               "
               (click)="switchDatasetTab('effort')"
             >
-              Real Effort Benchmarks ({{ datasetCatalog()?.summary?.total_empirical_projects ?? 1030 }})
+              Real Effort ({{ datasetCatalog()?.summary?.total_empirical_projects ?? 1030 }})
+            </button>
+            <button
+              type="button"
+              class="rounded-lg px-3 py-1.5 text-xs font-semibold transition"
+              [ngClass]="
+                datasetTab() === 'rates'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'bg-[var(--sp-surface-2)] text-[var(--sp-text-2)] hover:text-[var(--sp-text)]'
+              "
+              (click)="switchDatasetTab('rates')"
+            >
+              SO 2026 Rates ({{ datasetCatalog()?.summary?.total_empirical_rate_benchmarks ?? 72 }})
             </button>
             <button
               type="button"
@@ -616,7 +629,7 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
               "
               (click)="switchDatasetTab('feasibility')"
             >
-              Feasibility Cases ({{ datasetCatalog()?.summary?.total_synthetic_feasibility_cases ?? 1200 }})
+              Feasibility ({{ datasetCatalog()?.summary?.total_synthetic_feasibility_cases ?? 1200 }})
             </button>
             <button
               type="button"
@@ -631,6 +644,104 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
               Sources, DOIs &amp; Kaggle
             </button>
           </div>
+
+          <!-- TAB: Stack Overflow 2026 Regional Developer Compensation & Rate Benchmarks -->
+          @if (datasetTab() === 'rates') {
+            @if (ratesData(); as rates) {
+              <div class="flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    class="rounded-lg px-2 py-1 text-[11px] font-semibold border transition"
+                    [ngClass]="
+                      rateRegionFilter === 'all'
+                        ? 'bg-ink-900 text-white border-ink-900 dark:bg-emerald-600 dark:border-emerald-600'
+                        : 'bg-[var(--sp-surface-2)] text-[var(--sp-text-2)] border-[var(--sp-border)]'
+                    "
+                    (click)="filterRateBenchmarks('all')"
+                  >
+                    All Regions ({{ rates.total_records }})
+                  </button>
+                  @for (entry of objectEntries(rates.filter_distribution); track entry[0]) {
+                    <button
+                      type="button"
+                      class="rounded-lg px-2 py-1 text-[11px] font-semibold border transition"
+                      [ngClass]="
+                        rateRegionFilter === entry[0]
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-[var(--sp-surface-2)] text-[var(--sp-text-2)] border-[var(--sp-border)]'
+                      "
+                      (click)="filterRateBenchmarks(entry[0])"
+                    >
+                      {{ entry[0] }} ({{ entry[1] }})
+                    </button>
+                  }
+                </div>
+                <div class="flex items-center gap-2">
+                  <a
+                    [href]="api.getDatasetDownloadUrl('csv', 'rates')"
+                    download="scopepilot_stackoverflow_2026_rates.csv"
+                    class="sp-btn-accent px-3 py-1.5 text-[11px]"
+                  >
+                    CSV
+                  </a>
+                  <a
+                    [href]="api.getDatasetDownloadUrl('jsonl', 'rates')"
+                    download="scopepilot_stackoverflow_2026_rates.jsonl"
+                    class="sp-btn-secondary px-3 py-1.5 text-[11px]"
+                  >
+                    JSONL
+                  </a>
+                </div>
+              </div>
+
+              <div class="flex-1 overflow-y-auto border border-[var(--sp-border)] rounded-xl">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead class="sticky top-0 bg-[var(--sp-surface-2)] border-b border-[var(--sp-border)] text-[10.5px] uppercase tracking-wider text-[var(--sp-text-muted)]">
+                    <tr>
+                      <th class="py-2 px-3 font-semibold">Region / Role</th>
+                      <th class="py-2 px-3 font-semibold text-right">Sample (n)</th>
+                      <th class="py-2 px-3 font-semibold text-right">Median Annual</th>
+                      <th class="py-2 px-3 font-semibold text-right">P25 – P75 Range</th>
+                      <th class="py-2 px-3 font-semibold text-right">Base Hourly</th>
+                      <th class="py-2 px-3 font-semibold text-right">Consulting Rate</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-[var(--sp-border)]">
+                    @for (row of rates.samples; track row.rate_id) {
+                      <tr class="hover:bg-[var(--sp-surface-2)]/60 transition">
+                        <td class="py-2 px-3 align-top">
+                          <div class="font-semibold text-[var(--sp-text)]">{{ row.role }}</div>
+                          <div class="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
+                            {{ row.region }} · {{ row.countries_covered }} countries
+                          </div>
+                        </td>
+                        <td class="py-2 px-3 align-top text-right font-mono text-[11px] sp-tabular text-[var(--sp-text-2)]">
+                          n={{ row.sample_size | number }}
+                        </td>
+                        <td class="py-2 px-3 align-top text-right font-mono text-[11px] sp-tabular font-semibold text-[var(--sp-text)]">
+                          {{ theme.formatMoney(row.median_annual_usd) }}
+                        </td>
+                        <td class="py-2 px-3 align-top text-right font-mono text-[10.5px] sp-tabular text-[var(--sp-text-muted)]">
+                          {{ theme.formatMoney(row.p25_annual_usd) }} – {{ theme.formatMoney(row.p75_annual_usd) }}
+                        </td>
+                        <td class="py-2 px-3 align-top text-right font-mono text-[11px] sp-tabular text-[var(--sp-text-2)]">
+                          {{ theme.formatMoney(row.implied_base_hourly_usd) }}/hr
+                        </td>
+                        <td class="py-2 px-3 align-top text-right font-mono text-[11px] sp-tabular font-bold text-emerald-700 dark:text-emerald-400">
+                          {{ theme.formatMoney(row.implied_consulting_rate_usd) }}/hr
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <div class="py-10 text-center text-xs text-[var(--sp-text-muted)]">
+                Loading Stack Overflow 2026 regional rate benchmarks...
+              </div>
+            }
+          }
 
           <!-- TAB 1: Real PROMISE/SEACRAFT Effort Benchmarks -->
           @if (datasetTab() === 'effort') {
@@ -1081,13 +1192,15 @@ export class HeaderComponent {
   readonly testStatus = signal<{ ok: boolean; message: string } | null>(null);
 
   // Dataset & Empirical Benchmarks modal state
-  readonly datasetTab = signal<'effort' | 'requirements' | 'feasibility' | 'sources'>('effort');
+  readonly datasetTab = signal<'effort' | 'rates' | 'requirements' | 'feasibility' | 'sources'>('effort');
   readonly datasetCatalog = signal<DatasetCatalog | null>(null);
   readonly datasetSummary = signal<DatasetSummary | null>(null);
   readonly effortData = signal<BenchmarkResponse<EffortBenchmarkSample> | null>(null);
+  readonly ratesData = signal<BenchmarkResponse<RateBenchmarkSample> | null>(null);
   readonly requirementsData = signal<BenchmarkResponse<RequirementBenchmarkSample> | null>(null);
   datasetVerdictFilter = 'all';
   effortSourceFilter = 'all';
+  rateRegionFilter = 'all';
   reqCategoryFilter = 'all';
 
   // Admin modal state
@@ -1163,6 +1276,17 @@ export class HeaderComponent {
         license: reqDs.stats.license,
       });
     }
+    const rateDs = cat.datasets.find((d) => d.id === 'rates');
+    if (rateDs?.stats) {
+      items.push({
+        name: rateDs.stats.name,
+        rows: rateDs.stats.valid_salaries ?? rateDs.stats.rows,
+        doi: rateDs.stats.doi,
+        citation: rateDs.stats.citation,
+        url: rateDs.stats.url,
+        license: rateDs.stats.license,
+      });
+    }
     return items;
   }
 
@@ -1177,10 +1301,14 @@ export class HeaderComponent {
     await this.switchDatasetTab(this.datasetTab());
   }
 
-  async switchDatasetTab(tab: 'effort' | 'requirements' | 'feasibility' | 'sources'): Promise<void> {
+  async switchDatasetTab(
+    tab: 'effort' | 'rates' | 'requirements' | 'feasibility' | 'sources',
+  ): Promise<void> {
     this.datasetTab.set(tab);
     if (tab === 'effort' && !this.effortData()) {
       await this.filterEffortBenchmarks(this.effortSourceFilter);
+    } else if (tab === 'rates' && !this.ratesData()) {
+      await this.filterRateBenchmarks(this.rateRegionFilter);
     } else if (tab === 'requirements' && !this.requirementsData()) {
       await this.filterRequirementBenchmarks(this.reqCategoryFilter);
     } else if (tab === 'feasibility' && !this.datasetSummary()) {
@@ -1195,6 +1323,16 @@ export class HeaderComponent {
       this.effortData.set(res);
     } catch {
       this.effortData.set(null);
+    }
+  }
+
+  async filterRateBenchmarks(region: string): Promise<void> {
+    this.rateRegionFilter = region;
+    try {
+      const res = await this.api.getRateBenchmarks(region, 100);
+      this.ratesData.set(res);
+    } catch {
+      this.ratesData.set(null);
     }
   }
 

@@ -616,6 +616,13 @@ def build_all_benchmarks(dataset_dir: Path) -> dict[str, Any]:
         with synth_path.open("r", encoding="utf-8") as fh:
             synth_count = sum(1 for line in fh if line.strip())
 
+    # Count Stack Overflow 2026 regional x role compensation benchmark rows if present
+    so_rates_path = out_dir / "stackoverflow_2026_rate_benchmarks.jsonl"
+    so_rates_count = 0
+    if so_rates_path.is_file():
+        with so_rates_path.open("r", encoding="utf-8") as fh:
+            so_rates_count = sum(1 for line in fh if line.strip())
+
     all_hours = sorted(r["actual_effort_hours"] for r in effort_records)
     complexity_counts = Counter(r["complexity_tier"] for r in effort_records)
 
@@ -624,9 +631,14 @@ def build_all_benchmarks(dataset_dir: Path) -> dict[str, Any]:
         "summary": {
             "total_empirical_projects": len(effort_records),
             "total_empirical_requirements": len(req_records),
+            "total_empirical_rate_benchmarks": so_rates_count,
+            "stackoverflow_2026_respondents": 30_903 if so_rates_count else 0,
+            "stackoverflow_2026_valid_salaries": 12_806 if so_rates_count else 0,
             "total_synthetic_feasibility_cases": synth_count,
-            "total_all_records": len(effort_records) + len(req_records) + synth_count,
-            "empirical_source_count": len(effort_sources) + (1 if req_records else 0),
+            "total_all_records": len(effort_records) + len(req_records) + so_rates_count + synth_count,
+            "empirical_source_count": len(effort_sources)
+            + (1 if req_records else 0)
+            + (1 if so_rates_count else 0),
         },
         "datasets": [
             {
@@ -660,6 +672,28 @@ def build_all_benchmarks(dataset_dir: Path) -> dict[str, Any]:
                     "jsonl": "benchmarks/software_requirements_promise.jsonl",
                 },
                 "stats": req_stats,
+            },
+            {
+                "id": "rates",
+                "title": "Stack Overflow 2026 Regional Developer Compensation & Rate Benchmarks",
+                "provenance": "Real Open Survey Data (30,903 respondents · 12,806 valid salaries · ODbL 1.0)",
+                "total_records": so_rates_count,
+                "sources_count": 1 if so_rates_count else 0,
+                "files": {
+                    "csv": "benchmarks/stackoverflow_2026_rate_benchmarks.csv",
+                    "jsonl": "benchmarks/stackoverflow_2026_rate_benchmarks.jsonl",
+                },
+                "stats": {
+                    "name": "Stack Overflow 2026 Annual Developer Survey (Regional x Role Compensation)",
+                    "rows": so_rates_count,
+                    "respondents": 30_903,
+                    "valid_salaries": 12_806,
+                    "doi": "ODbL-1.0 / StackExchange-Survey-2026",
+                    "citation": "Stack Exchange Inc. (2026). Stack Overflow Annual Developer Survey Public Dataset (30,903 respondents, 12,806 valid annual compensation records).",
+                    "url": "https://github.com/StackExchange/Survey/tree/main/packages/archive/2026",
+                    "license": "ODbL 1.0 / DbCL 1.0",
+                    "notes": "Aggregated Median/P25/P75 annual salaries and implied consulting hourly rates across MENA, North America, Western Europe, APAC, LATAM, and Global.",
+                },
             },
             {
                 "id": "feasibility",

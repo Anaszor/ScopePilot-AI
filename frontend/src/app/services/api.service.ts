@@ -109,8 +109,24 @@ export interface RequirementBenchmarkSample {
   source_url: string;
 }
 
+export interface RateBenchmarkSample {
+  rate_id: string;
+  region: string;
+  role: string;
+  sample_size: number;
+  countries_covered: number;
+  median_annual_usd: number;
+  p25_annual_usd: number;
+  p75_annual_usd: number;
+  implied_base_hourly_usd: number;
+  implied_consulting_rate_usd: number;
+  source_dataset: string;
+  license: string;
+  source_url: string;
+}
+
 export interface BenchmarkResponse<T> {
-  dataset: 'effort' | 'requirements';
+  dataset: 'effort' | 'requirements' | 'rates';
   total_records: number;
   filtered_count: number;
   filter_distribution: Record<string, number>;
@@ -131,6 +147,9 @@ export interface DatasetCatalog {
   summary: {
     total_empirical_projects: number;
     total_empirical_requirements: number;
+    total_empirical_rate_benchmarks?: number;
+    stackoverflow_2026_respondents?: number;
+    stackoverflow_2026_valid_salaries?: number;
     total_synthetic_feasibility_cases: number;
     total_all_records: number;
     empirical_source_count: number;
@@ -161,8 +180,10 @@ export interface DatasetCatalog {
     stats?: {
       name: string;
       rows: number;
-      functional_count: number;
-      nfr_count: number;
+      functional_count?: number;
+      nfr_count?: number;
+      respondents?: number;
+      valid_salaries?: number;
       doi: string;
       citation: string;
       url: string;
@@ -773,9 +794,26 @@ export class ApiService {
     );
   }
 
+  async getRateBenchmarks(
+    region?: string,
+    limit = 100,
+  ): Promise<BenchmarkResponse<RateBenchmarkSample>> {
+    const params = new URLSearchParams();
+    params.set('dataset', 'rates');
+    params.set('limit', String(limit));
+    if (region && region !== 'all') {
+      params.set('region', region);
+    }
+    return firstValueFrom(
+      this.http.get<BenchmarkResponse<RateBenchmarkSample>>(
+        `${this.apiBase}/dataset/benchmarks?${params.toString()}`,
+      ),
+    );
+  }
+
   getDatasetDownloadUrl(
     format: 'csv' | 'jsonl',
-    dataset: 'feasibility' | 'effort' | 'requirements' = 'feasibility',
+    dataset: 'feasibility' | 'effort' | 'requirements' | 'rates' = 'feasibility',
   ): string {
     return `${this.apiBase}/dataset/download?dataset=${dataset}&format=${format}`;
   }

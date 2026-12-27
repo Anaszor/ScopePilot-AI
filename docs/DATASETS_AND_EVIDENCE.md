@@ -1,8 +1,8 @@
 # Datasets, Empirical Evidence & Academic Provenance
 
-ScopePilot AI combines **1,999 real, peer-reviewed empirical software engineering records** from **10 open-access PROMISE / SEACRAFT benchmark datasets** with **1,200 deterministically evaluated feasibility scenarios** (**3,199 total records** bundled directly in this repository).
+ScopePilot AI combines **11 real, open-access empirical datasets** — **1,030 completed IT projects** (9 PROMISE/SEACRAFT suites), **969 expert-labeled software requirements** (`PROMISE_exp`), and **72 empirical regional × role developer compensation & consulting rate tiers** aggregated from **30,903 respondents (12,806 valid salaries)** in the official **Stack Overflow 2026 Annual Developer Survey** (`ODbL 1.0`) — alongside **1,200 deterministically evaluated feasibility scenarios** (**3,271 total bundled benchmark records**).
 
-Every real dataset is stored both in its **unmodified upstream ARFF form** under [`ml_training/dataset/external_raw/`](../ml_training/dataset/external_raw/) and in **clean, normalized CSV & JSONL tables** under [`ml_training/dataset/benchmarks/`](../ml_training/dataset/benchmarks/), generated reproducibly by [`ml_training/dataset/ingest_benchmarks.py`](../ml_training/dataset/ingest_benchmarks.py).
+Every PROMISE dataset is stored in unmodified ARFF form under [`ml_training/dataset/external_raw/`](../ml_training/dataset/external_raw/), and all normalized benchmark tables live under [`ml_training/dataset/benchmarks/`](../ml_training/dataset/benchmarks/), generated reproducibly by [`ingest_benchmarks.py`](../ml_training/dataset/ingest_benchmarks.py) and [`ingest_stackoverflow.py`](../ml_training/dataset/ingest_stackoverflow.py).
 
 ---
 
@@ -12,9 +12,10 @@ Every real dataset is stored both in its **unmodified upstream ARFF form** under
 | :--- | ---: | :--- | :--- | :--- |
 | **Empirical Software Effort Benchmarks** (9 PROMISE / SEACRAFT suites) | **1,030** | Real Peer-Reviewed Research Data (Zenodo DOIs & PROMISE) | [`effort_benchmarks.csv`](../ml_training/dataset/benchmarks/effort_benchmarks.csv) / [`.jsonl`](../ml_training/dataset/benchmarks/effort_benchmarks.jsonl) | `GET /api/dataset/download?dataset=effort&format=csv` |
 | **Software Requirements & NFR Corpus** (`PROMISE_exp`) | **969** | Real Peer-Reviewed Research Data (SBES 2019 / CC BY-SA 3.0) | [`software_requirements_promise.csv`](../ml_training/dataset/benchmarks/software_requirements_promise.csv) / [`.jsonl`](../ml_training/dataset/benchmarks/software_requirements_promise.jsonl) | `GET /api/dataset/download?dataset=requirements&format=csv` |
-| **ScopePilot Feasibility Scenarios** (`Go` / `Conditional Go` / `No-Go`) | **1,200** | Deterministic Engine Synthetic Corpus (Calibrated to PROMISE & Rate Cards) | [`scopepilot_feasibility_dataset.csv`](../ml_training/dataset/scopepilot_feasibility_dataset.csv) / [`.jsonl`](../ml_training/dataset/scopepilot_feasibility_dataset.jsonl) | `GET /api/dataset/download?dataset=feasibility&format=csv` |
+| **Stack Overflow 2026 Regional Rate Cards** (6 regions × 14 roles) | **72** *(from 12,806 salaries / 30,903 respondents)* | Real Open Survey Data (`StackExchange/Survey` 2026 · ODbL 1.0) | [`stackoverflow_2026_rate_benchmarks.csv`](../ml_training/dataset/benchmarks/stackoverflow_2026_rate_benchmarks.csv) / [`.jsonl`](../ml_training/dataset/benchmarks/stackoverflow_2026_rate_benchmarks.jsonl) | `GET /api/dataset/download?dataset=rates&format=csv` |
+| **ScopePilot Feasibility Scenarios** (`Go` / `Conditional Go` / `No-Go`) | **1,200** | Deterministic Engine Synthetic Corpus (Calibrated to PROMISE & SO 2026 Rates) | [`scopepilot_feasibility_dataset.csv`](../ml_training/dataset/scopepilot_feasibility_dataset.csv) / [`.jsonl`](../ml_training/dataset/scopepilot_feasibility_dataset.jsonl) | `GET /api/dataset/download?dataset=feasibility&format=csv` |
 | **Machine-Readable Evidence Manifest** | — | Auto-generated stats, DOIs & citations | [`dataset_catalog.json`](../ml_training/dataset/benchmarks/dataset_catalog.json) | `GET /api/dataset/catalog` |
-| **Total Bundled Records** | **3,199** | **10 Empirical Research Sources + 1 Deterministic Suite** | — | Live in **Datasets & Evidence** modal |
+| **Total Bundled Records** | **3,271** | **11 Empirical Open Sources + 1 Deterministic Suite** | — | Live in **Datasets & Evidence** modal |
 
 ---
 

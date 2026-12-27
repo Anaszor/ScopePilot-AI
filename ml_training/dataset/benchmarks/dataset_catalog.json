@@ -1,11 +1,14 @@
 {
-  "generated_at": "2026-12-27T12:03:19.515495+00:00",
+  "generated_at": "2026-12-27T12:09:56.025684+00:00",
   "summary": {
     "total_empirical_projects": 1030,
     "total_empirical_requirements": 969,
+    "total_empirical_rate_benchmarks": 72,
+    "stackoverflow_2026_respondents": 30903,
+    "stackoverflow_2026_valid_salaries": 12806,
     "total_synthetic_feasibility_cases": 1200,
-    "total_all_records": 3199,
-    "empirical_source_count": 10
+    "total_all_records": 3271,
+    "empirical_source_count": 11
   },
   "datasets": [
     {
@@ -197,6 +200,28 @@
         "url": "https://raw.githubusercontent.com/AleksandarMitrevski/se-requirements-classification/master/0-datasets/PROMISE_exp/PROMISE_exp.arff",
         "license": "CC BY-SA 3.0",
         "notes": "969 expert-annotated real software requirements across 49 projects spanning Functional (F) and 11 Non-Functional categories (Security, Performance, Legal, Usability, Availability, Scalability, etc.)."
+      }
+    },
+    {
+      "id": "rates",
+      "title": "Stack Overflow 2026 Regional Developer Compensation & Rate Benchmarks",
+      "provenance": "Real Open Survey Data (30,903 respondents · 12,806 valid salaries · ODbL 1.0)",
+      "total_records": 72,
+      "sources_count": 1,
+      "files": {
+        "csv": "benchmarks/stackoverflow_2026_rate_benchmarks.csv",
+        "jsonl": "benchmarks/stackoverflow_2026_rate_benchmarks.jsonl"
+      },
+      "stats": {
+        "name": "Stack Overflow 2026 Annual Developer Survey (Regional x Role Compensation)",
+        "rows": 72,
+        "respondents": 30903,
+        "valid_salaries": 12806,
+        "doi": "ODbL-1.0 / StackExchange-Survey-2026",
+        "citation": "Stack Exchange Inc. (2026). Stack Overflow Annual Developer Survey Public Dataset (30,903 respondents, 12,806 valid annual compensation records).",
+        "url": "https://github.com/StackExchange/Survey/tree/main/packages/archive/2026",
+        "license": "ODbL 1.0 / DbCL 1.0",
+        "notes": "Aggregated Median/P25/P75 annual salaries and implied consulting hourly rates across MENA, North America, Western Europe, APAC, LATAM, and Global."
       }
     },
     {
