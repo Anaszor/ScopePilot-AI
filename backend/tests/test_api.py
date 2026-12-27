@@ -354,9 +354,10 @@ async def test_empirical_benchmark_catalog_and_downloads() -> None:
         assert cat_res.status_code == 200
         cat = cat_res.json()
         assert cat["summary"]["total_empirical_projects"] >= 1000
-        assert cat["summary"]["total_empirical_requirements"] == 969
-        assert cat["summary"]["total_empirical_rate_benchmarks"] >= 70
-        assert cat["summary"]["empirical_source_count"] == 11
+        assert cat["summary"]["total_empirical_risk_cases"] == 7745
+        assert cat["summary"]["total_empirical_requirements"] == 1369
+        assert cat["summary"]["total_empirical_rate_benchmarks"] >= 80
+        assert cat["summary"]["empirical_source_count"] == 17
 
         eff_res = await client.get("/api/dataset/benchmarks?dataset=effort&source=kitchenham&limit=20")
         assert eff_res.status_code == 200
@@ -365,6 +366,14 @@ async def test_empirical_benchmark_catalog_and_downloads() -> None:
         assert eff["filtered_count"] == 145
         assert len(eff["samples"]) == 20
         assert all(s["source_dataset"] == "kitchenham" for s in eff["samples"])
+
+        risk_res = await client.get("/api/dataset/benchmarks?dataset=risk&source=pm_risk_raw&limit=25")
+        assert risk_res.status_code == 200
+        risk = risk_res.json()
+        assert risk["total_records"] == 7745
+        assert risk["filtered_count"] == 4000
+        assert len(risk["samples"]) == 25
+        assert all(s["source_dataset"] == "pm_risk_raw" for s in risk["samples"])
 
         req_res = await client.get("/api/dataset/benchmarks?dataset=requirements&category=Security&limit=15")
         assert req_res.status_code == 200
@@ -384,9 +393,17 @@ async def test_empirical_benchmark_catalog_and_downloads() -> None:
         assert eff_csv.status_code == 200
         assert "actual_effort_hours" in eff_csv.text.splitlines()[0]
 
+        risk_csv = await client.get("/api/dataset/download?dataset=risk&format=csv")
+        assert risk_csv.status_code == 200
+        assert "mapped_verdict" in risk_csv.text.splitlines()[0]
+
         rates_csv = await client.get("/api/dataset/download?dataset=rates&format=csv")
         assert rates_csv.status_code == 200
         assert "implied_consulting_rate_usd" in rates_csv.text.splitlines()[0]
+
+        sal_csv = await client.get("/api/dataset/download?dataset=kaggle_salaries&format=csv")
+        assert sal_csv.status_code == 200
+        assert "median_annual_usd" in sal_csv.text.splitlines()[0]
 
         req_jsonl = await client.get("/api/dataset/download?dataset=requirements&format=jsonl")
         assert req_jsonl.status_code == 200

@@ -1,0 +1,12 @@
+salary_id,role,sample_size,median_annual_inr,median_annual_usd,p25_annual_usd,p75_annual_usd,implied_base_hourly_usd,implied_consulting_rate_usd,top_locations,source_dataset,source_url
+KAG-SAL-01,SDE,8158,672000.0,8000.0,4714.0,13095.0,4.2,7.0,"Bangalore, New Delhi, Hyderabad",sw_professional_salary,https://www.kaggle.com/datasets/whenamancodes/software-professional-salary-dataset
+KAG-SAL-02,Android,2927,400000.0,4762.0,3000.0,8333.0,2.5,4.0,"New Delhi, Bangalore, Pune",sw_professional_salary,https://www.kaggle.com/datasets/whenamancodes/software-professional-salary-dataset
+KAG-SAL-03,Frontend,2152,420000.0,5000.0,3143.0,9524.0,2.6,4.0,"Bangalore, New Delhi, Pune",sw_professional_salary,https://www.kaggle.com/datasets/whenamancodes/software-professional-salary-dataset
+KAG-SAL-04,Java,1853,400000.0,4762.0,3000.0,8333.0,2.5,4.0,"Hyderabad, Chennai",sw_professional_salary,https://www.kaggle.com/datasets/whenamancodes/software-professional-salary-dataset
+KAG-SAL-05,Testing,1737,400000.0,4762.0,3571.0,7143.0,2.5,4.0,"Bangalore, Hyderabad",sw_professional_salary,https://www.kaggle.com/datasets/whenamancodes/software-professional-salary-dataset
+KAG-SAL-06,IOS,1625,600000.0,7143.0,4143.0,10714.0,3.7,6.0,"New Delhi, Bangalore, Pune",sw_professional_salary,https://www.kaggle.com/datasets/whenamancodes/software-professional-salary-dataset
+KAG-SAL-07,Backend,1188,500000.0,5952.0,3286.0,11905.0,3.1,5.0,"Bangalore, New Delhi, Hyderabad",sw_professional_salary,https://www.kaggle.com/datasets/whenamancodes/software-professional-salary-dataset
+KAG-SAL-08,Web,995,300000.0,3571.0,2381.0,5952.0,1.9,3.0,"Bangalore, Kolkata",sw_professional_salary,https://www.kaggle.com/datasets/whenamancodes/software-professional-salary-dataset
+KAG-SAL-09,Python,942,400000.0,4762.0,2857.0,7143.0,2.5,4.0,"Bangalore, Hyderabad, Chennai",sw_professional_salary,https://www.kaggle.com/datasets/whenamancodes/software-professional-salary-dataset
+KAG-SAL-10,Database,865,700000.0,8333.0,5952.0,14286.0,4.3,7.0,"Bangalore, Chennai",sw_professional_salary,https://www.kaggle.com/datasets/whenamancodes/software-professional-salary-dataset
+KAG-SAL-11,Mobile,245,600000.0,7143.0,3571.0,12571.0,3.7,6.0,Bangalore,sw_professional_salary,https://www.kaggle.com/datasets/whenamancodes/software-professional-salary-dataset

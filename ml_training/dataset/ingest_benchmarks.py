@@ -623,6 +623,22 @@ def build_all_benchmarks(dataset_dir: Path) -> dict[str, Any]:
         with so_rates_path.open("r", encoding="utf-8") as fh:
             so_rates_count = sum(1 for line in fh if line.strip())
 
+    # Count Kaggle risk/feasibility, salary role, and extra requirement benchmarks if present
+    def _count_jsonl(p: Path) -> int:
+        if not p.is_file():
+            return 0
+        with p.open("r", encoding="utf-8") as fh:
+            return sum(1 for line in fh if line.strip())
+
+    kaggle_risk_count = _count_jsonl(out_dir / "kaggle_risk_feasibility.jsonl")
+    kaggle_salary_roles_count = _count_jsonl(out_dir / "kaggle_salary_role_benchmarks.jsonl")
+    kaggle_req_extra_count = _count_jsonl(out_dir / "kaggle_requirements_extra.jsonl")
+    kaggle_sources_present = (
+        (3 if kaggle_risk_count else 0)
+        + (1 if kaggle_salary_roles_count else 0)
+        + (2 if kaggle_req_extra_count else 0)
+    )
+
     all_hours = sorted(r["actual_effort_hours"] for r in effort_records)
     complexity_counts = Counter(r["complexity_tier"] for r in effort_records)
 
@@ -630,15 +646,24 @@ def build_all_benchmarks(dataset_dir: Path) -> dict[str, Any]:
         "generated_at": datetime.now(UTC).isoformat(),
         "summary": {
             "total_empirical_projects": len(effort_records),
-            "total_empirical_requirements": len(req_records),
-            "total_empirical_rate_benchmarks": so_rates_count,
+            "total_empirical_risk_cases": kaggle_risk_count,
+            "total_empirical_requirements": len(req_records) + kaggle_req_extra_count,
+            "total_empirical_rate_benchmarks": so_rates_count + kaggle_salary_roles_count,
             "stackoverflow_2026_respondents": 30_903 if so_rates_count else 0,
             "stackoverflow_2026_valid_salaries": 12_806 if so_rates_count else 0,
+            "kaggle_raw_salary_records": 22_770 if kaggle_salary_roles_count else 0,
             "total_synthetic_feasibility_cases": synth_count,
-            "total_all_records": len(effort_records) + len(req_records) + so_rates_count + synth_count,
+            "total_all_records": len(effort_records)
+            + kaggle_risk_count
+            + len(req_records)
+            + kaggle_req_extra_count
+            + so_rates_count
+            + kaggle_salary_roles_count
+            + synth_count,
             "empirical_source_count": len(effort_sources)
             + (1 if req_records else 0)
-            + (1 if so_rates_count else 0),
+            + (1 if so_rates_count else 0)
+            + kaggle_sources_present,
         },
         "datasets": [
             {
@@ -662,43 +687,85 @@ def build_all_benchmarks(dataset_dir: Path) -> dict[str, Any]:
                 "sources": effort_sources,
             },
             {
+                "id": "risk",
+                "title": "Project Delivery Risk & Cost Feasibility Corpus (3 Kaggle Suites)",
+                "provenance": "Real Bundled Kaggle Open Data (AI PM Risk + PM Risk Raw + Eng. Cost Feasibility)",
+                "total_records": kaggle_risk_count,
+                "sources_count": 3 if kaggle_risk_count else 0,
+                "files": {
+                    "csv": "benchmarks/kaggle_risk_feasibility.csv",
+                    "jsonl": "benchmarks/kaggle_risk_feasibility.jsonl",
+                },
+                "sources": {
+                    "ai_pm_delivery_risk": {
+                        "name": "AI Project Manager — Project Delivery Risk (Kaggle)",
+                        "rows": 500,
+                        "doi": "kaggle/nithinkishoreracha",
+                        "citation": "Racha, N. K. AI Project Manager — Project Delivery Risk Dataset (500 software/IT delivery projects). Kaggle.",
+                        "url": "https://www.kaggle.com/datasets/nithinkishoreracha/ai-project-manager-project-delivery-risk-dataset",
+                        "license": "Kaggle Community Open Data",
+                        "notes": "Schedule & budget variance, requirements churn, open/critical defects, and Delivery_Risk labels.",
+                    },
+                    "pm_risk_raw": {
+                        "name": "Project Management Risk Prediction (Kaggle)",
+                        "rows": 4000,
+                        "doi": "kaggle/ka66ledata",
+                        "citation": "Project Management Risk Prediction Raw Dataset (4,000 projects, 51 features). Kaggle.",
+                        "url": "https://www.kaggle.com/datasets/ka66ledata/project-management-risk-raw",
+                        "license": "Kaggle Community Open Data",
+                        "notes": "4-tier Risk_Level (Low/Medium/High/Critical) with budget, timeline, complexity, and governance features.",
+                    },
+                    "eng_cost_feasibility": {
+                        "name": "Engineering Project Cost & Feasibility (Kaggle)",
+                        "rows": 3245,
+                        "doi": "kaggle/ziya07",
+                        "citation": "Engineering Project Cost Feasibility Dataset (3,245 multi-criteria project evaluations). Kaggle.",
+                        "url": "https://www.kaggle.com/datasets/ziya07/engineering-project-cost-feasibility-dataset",
+                        "license": "Kaggle Community Open Data",
+                        "notes": "Multi-criteria cost deviation, risk assessment score, and Feasible/Infeasible labels.",
+                    },
+                },
+            },
+            {
                 "id": "requirements",
-                "title": "Software Requirements & NFR Corpus (PROMISE_exp)",
-                "provenance": "Real Peer-Reviewed Research Data",
-                "total_records": len(req_records),
-                "sources_count": 1 if req_records else 0,
+                "title": "Software Requirements & NFR Corpus (PROMISE_exp + Kaggle)",
+                "provenance": "Real Peer-Reviewed & Open Research Data (969 PROMISE_exp + 400 Kaggle IoT/Enterprise + 977 Extended Raw)",
+                "total_records": len(req_records) + kaggle_req_extra_count,
+                "sources_count": (1 if req_records else 0) + (2 if kaggle_req_extra_count else 0),
                 "files": {
                     "csv": "benchmarks/software_requirements_promise.csv",
                     "jsonl": "benchmarks/software_requirements_promise.jsonl",
+                    "kaggle_extra_csv": "benchmarks/kaggle_requirements_extra.csv",
                 },
                 "stats": req_stats,
             },
             {
                 "id": "rates",
-                "title": "Stack Overflow 2026 Regional Developer Compensation & Rate Benchmarks",
-                "provenance": "Real Open Survey Data (30,903 respondents · 12,806 valid salaries · ODbL 1.0)",
-                "total_records": so_rates_count,
-                "sources_count": 1 if so_rates_count else 0,
+                "title": "Global Developer Compensation & Consulting Rate Benchmarks (SO 2026 + Kaggle 22.7k)",
+                "provenance": "Real Open Survey & Salary Data (30,903 SO 2026 respondents + 22,770 Kaggle software salaries)",
+                "total_records": so_rates_count + kaggle_salary_roles_count,
+                "sources_count": (1 if so_rates_count else 0) + (1 if kaggle_salary_roles_count else 0),
                 "files": {
                     "csv": "benchmarks/stackoverflow_2026_rate_benchmarks.csv",
                     "jsonl": "benchmarks/stackoverflow_2026_rate_benchmarks.jsonl",
+                    "kaggle_salaries_csv": "benchmarks/kaggle_salary_role_benchmarks.csv",
                 },
                 "stats": {
-                    "name": "Stack Overflow 2026 Annual Developer Survey (Regional x Role Compensation)",
-                    "rows": so_rates_count,
+                    "name": "Stack Overflow 2026 Developer Survey + Kaggle 22,770 Software Salaries",
+                    "rows": so_rates_count + kaggle_salary_roles_count,
                     "respondents": 30_903,
-                    "valid_salaries": 12_806,
-                    "doi": "ODbL-1.0 / StackExchange-Survey-2026",
-                    "citation": "Stack Exchange Inc. (2026). Stack Overflow Annual Developer Survey Public Dataset (30,903 respondents, 12,806 valid annual compensation records).",
+                    "valid_salaries": 12_806 + 22_770,
+                    "doi": "ODbL-1.0 / StackExchange-2026 + Kaggle",
+                    "citation": "Stack Exchange Inc. (2026) Developer Survey (30,903 respondents) & Kaggle Software Professional Salary Dataset (22,770 salaries).",
                     "url": "https://github.com/StackExchange/Survey/tree/main/packages/archive/2026",
-                    "license": "ODbL 1.0 / DbCL 1.0",
-                    "notes": "Aggregated Median/P25/P75 annual salaries and implied consulting hourly rates across MENA, North America, Western Europe, APAC, LATAM, and Global.",
+                    "license": "ODbL 1.0 & Kaggle Open Data",
+                    "notes": "Aggregated Median/P25/P75 annual salaries and implied consulting hourly rates across MENA, North America, Western Europe, APAC, LATAM, and 11 engineering roles.",
                 },
             },
             {
                 "id": "feasibility",
                 "title": "ScopePilot Deterministic Feasibility Dataset (Go / Conditional Go / No-Go)",
-                "provenance": "Deterministic Engine Synthetic Corpus (Calibrated to PROMISE Effort & Regional Rate Cards)",
+                "provenance": "Deterministic Engine Synthetic Corpus (Calibrated to PROMISE Effort, Kaggle Risk & SO 2026 Rates)",
                 "total_records": synth_count,
                 "sources_count": 1,
                 "files": {

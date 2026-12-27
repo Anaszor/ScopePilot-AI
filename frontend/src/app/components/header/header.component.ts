@@ -15,6 +15,7 @@ import {
   RateBenchmarkSample,
   RateCardItem,
   RequirementBenchmarkSample,
+  RiskBenchmarkSample,
   WorkspaceDefaults,
 } from '../../services/api.service';
 import { FirebaseService, RbacRole } from '../../services/firebase.service';
@@ -565,10 +566,10 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
           <div class="flex items-start justify-between gap-3 shrink-0">
             <div>
               <h2 class="text-sm font-bold text-[var(--sp-text)]">
-                Empirical Benchmarks &amp; Dataset Explorer ({{ datasetCatalog()?.summary?.total_all_records ?? 3271 }} Records)
+                Empirical Benchmarks &amp; Dataset Explorer ({{ datasetCatalog()?.summary?.total_all_records ?? 11427 }} Records)
               </h2>
               <p class="text-xs text-[var(--sp-text-muted)] mt-0.5">
-                11 empirical sources: 9 PROMISE/SEACRAFT effort suites (1,030 projects), PROMISE_exp (969 requirements), Stack Overflow 2026 Survey (12,806 salaries → 72 regional rate tiers), plus 1,200 feasibility cases.
+                17 empirical open datasets: 9 PROMISE effort suites (1,030), 3 Kaggle risk/feasibility suites (7,745), PROMISE_exp + Kaggle requirements (1,369), Stack Overflow 2026 + Kaggle salaries (35,576 salaries), plus 1,200 feasibility cases.
               </p>
             </div>
             <button
@@ -593,7 +594,19 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
               "
               (click)="switchDatasetTab('effort')"
             >
-              Real Effort ({{ datasetCatalog()?.summary?.total_empirical_projects ?? 1030 }})
+              PROMISE Effort ({{ datasetCatalog()?.summary?.total_empirical_projects ?? 1030 }})
+            </button>
+            <button
+              type="button"
+              class="rounded-lg px-3 py-1.5 text-xs font-semibold transition"
+              [ngClass]="
+                datasetTab() === 'risk'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'bg-[var(--sp-surface-2)] text-[var(--sp-text-2)] hover:text-[var(--sp-text)]'
+              "
+              (click)="switchDatasetTab('risk')"
+            >
+              Kaggle Risk ({{ datasetCatalog()?.summary?.total_empirical_risk_cases ?? 7745 }})
             </button>
             <button
               type="button"
@@ -605,7 +618,7 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
               "
               (click)="switchDatasetTab('rates')"
             >
-              SO 2026 Rates ({{ datasetCatalog()?.summary?.total_empirical_rate_benchmarks ?? 72 }})
+              SO 2026 Rates ({{ datasetCatalog()?.summary?.total_empirical_rate_benchmarks ?? 83 }})
             </button>
             <button
               type="button"
@@ -617,7 +630,7 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
               "
               (click)="switchDatasetTab('requirements')"
             >
-              Real Requirements ({{ datasetCatalog()?.summary?.total_empirical_requirements ?? 969 }})
+              Requirements ({{ datasetCatalog()?.summary?.total_empirical_requirements ?? 1369 }})
             </button>
             <button
               type="button"
@@ -641,9 +654,120 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
               "
               (click)="switchDatasetTab('sources')"
             >
-              Sources, DOIs &amp; Kaggle
+              Sources &amp; DOIs
             </button>
           </div>
+
+          <!-- TAB: Kaggle Project Delivery Risk & Cost Feasibility (7,745 Records) -->
+          @if (datasetTab() === 'risk') {
+            @if (riskData(); as rk) {
+              <div class="flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    class="rounded-lg px-2 py-1 text-[11px] font-semibold border transition"
+                    [ngClass]="
+                      riskSourceFilter === 'all'
+                        ? 'bg-ink-900 text-white border-ink-900 dark:bg-emerald-600 dark:border-emerald-600'
+                        : 'bg-[var(--sp-surface-2)] text-[var(--sp-text-2)] border-[var(--sp-border)]'
+                    "
+                    (click)="filterRiskBenchmarks('all')"
+                  >
+                    All ({{ rk.total_records }})
+                  </button>
+                  @for (entry of objectEntries(rk.filter_distribution); track entry[0]) {
+                    <button
+                      type="button"
+                      class="rounded-lg px-2 py-1 text-[11px] font-semibold border transition"
+                      [ngClass]="
+                        riskSourceFilter === entry[0]
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-[var(--sp-surface-2)] text-[var(--sp-text-2)] border-[var(--sp-border)]'
+                      "
+                      (click)="filterRiskBenchmarks(entry[0])"
+                    >
+                      {{ entry[0] }} ({{ entry[1] }})
+                    </button>
+                  }
+                </div>
+                <div class="flex items-center gap-2">
+                  <a
+                    [href]="api.getDatasetDownloadUrl('csv', 'risk')"
+                    download="scopepilot_kaggle_risk_feasibility.csv"
+                    class="sp-btn-accent px-3 py-1.5 text-[11px]"
+                  >
+                    CSV
+                  </a>
+                  <a
+                    [href]="api.getDatasetDownloadUrl('jsonl', 'risk')"
+                    download="scopepilot_kaggle_risk_feasibility.jsonl"
+                    class="sp-btn-secondary px-3 py-1.5 text-[11px]"
+                  >
+                    JSONL
+                  </a>
+                </div>
+              </div>
+
+              <div class="flex-1 overflow-y-auto border border-[var(--sp-border)] rounded-xl">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead class="sticky top-0 bg-[var(--sp-surface-2)] border-b border-[var(--sp-border)] text-[10.5px] uppercase tracking-wider text-[var(--sp-text-muted)]">
+                    <tr>
+                      <th class="py-2 px-3 font-semibold">Record / Source</th>
+                      <th class="py-2 px-3 font-semibold">Project Type &amp; Complexity</th>
+                      <th class="py-2 px-3 font-semibold text-right">Budget / Dur.</th>
+                      <th class="py-2 px-3 font-semibold text-right">Variance</th>
+                      <th class="py-2 px-3 font-semibold">Original Label</th>
+                      <th class="py-2 px-3 font-semibold">Mapped Verdict</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-[var(--sp-border)]">
+                    @for (row of rk.samples; track row.record_id) {
+                      <tr class="hover:bg-[var(--sp-surface-2)]/60 transition">
+                        <td class="py-2 px-3 align-top whitespace-nowrap">
+                          <div class="font-mono font-bold text-[var(--sp-text)]">{{ row.record_id }}</div>
+                          <div class="text-[10px] text-emerald-700 dark:text-emerald-400">{{ row.source_dataset }}</div>
+                        </td>
+                        <td class="py-2 px-3 align-top">
+                          <div class="text-[11px] font-medium text-[var(--sp-text)]">{{ row.project_type }}</div>
+                          <div class="text-[10px] text-[var(--sp-text-muted)]">{{ row.complexity_indicator }}</div>
+                        </td>
+                        <td class="py-2 px-3 align-top text-right font-mono text-[11px] sp-tabular whitespace-nowrap">
+                          <div class="text-[var(--sp-text)]">{{ theme.formatMoney(row.budget_usd) }}</div>
+                          <div class="text-[10px] text-[var(--sp-text-muted)]">{{ row.duration_months }} mo</div>
+                        </td>
+                        <td class="py-2 px-3 align-top text-right font-mono text-[11px] sp-tabular whitespace-nowrap">
+                          <span [ngClass]="row.variance_pct > 10 ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-[var(--sp-text-2)]'">
+                            {{ row.variance_pct > 0 ? '+' : '' }}{{ row.variance_pct }}%
+                          </span>
+                        </td>
+                        <td class="py-2 px-3 align-top text-[11px] text-[var(--sp-text-2)] whitespace-nowrap">
+                          {{ row.original_label }}
+                        </td>
+                        <td class="py-2 px-3 align-top whitespace-nowrap">
+                          <span
+                            class="rounded-md px-2 py-0.5 text-[10px] font-bold uppercase"
+                            [ngClass]="
+                              row.mapped_verdict === 'Go'
+                                ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25'
+                                : row.mapped_verdict === 'Conditional Go'
+                                  ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/25'
+                                  : 'bg-rose-500/12 text-rose-700 dark:text-rose-300 border border-rose-500/25'
+                            "
+                          >
+                            {{ row.mapped_verdict }}
+                          </span>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <div class="py-10 text-center text-xs text-[var(--sp-text-muted)]">
+                Loading Kaggle project risk &amp; cost-feasibility benchmarks...
+              </div>
+            }
+          }
 
           <!-- TAB: Stack Overflow 2026 Regional Developer Compensation & Rate Benchmarks -->
           @if (datasetTab() === 'rates') {
@@ -1192,14 +1316,16 @@ export class HeaderComponent {
   readonly testStatus = signal<{ ok: boolean; message: string } | null>(null);
 
   // Dataset & Empirical Benchmarks modal state
-  readonly datasetTab = signal<'effort' | 'rates' | 'requirements' | 'feasibility' | 'sources'>('effort');
+  readonly datasetTab = signal<'effort' | 'risk' | 'rates' | 'requirements' | 'feasibility' | 'sources'>('effort');
   readonly datasetCatalog = signal<DatasetCatalog | null>(null);
   readonly datasetSummary = signal<DatasetSummary | null>(null);
   readonly effortData = signal<BenchmarkResponse<EffortBenchmarkSample> | null>(null);
+  readonly riskData = signal<BenchmarkResponse<RiskBenchmarkSample> | null>(null);
   readonly ratesData = signal<BenchmarkResponse<RateBenchmarkSample> | null>(null);
   readonly requirementsData = signal<BenchmarkResponse<RequirementBenchmarkSample> | null>(null);
   datasetVerdictFilter = 'all';
   effortSourceFilter = 'all';
+  riskSourceFilter = 'all';
   rateRegionFilter = 'all';
   reqCategoryFilter = 'all';
 
@@ -1252,17 +1378,19 @@ export class HeaderComponent {
       url: string;
       license: string;
     }> = [];
-    const effortDs = cat.datasets.find((d) => d.id === 'effort');
-    if (effortDs?.sources) {
-      for (const src of Object.values(effortDs.sources)) {
-        items.push({
-          name: src.name,
-          rows: src.rows,
-          doi: src.doi,
-          citation: src.citation,
-          url: src.url,
-          license: src.license,
-        });
+    for (const dsId of ['effort', 'risk']) {
+      const ds = cat.datasets.find((d) => d.id === dsId);
+      if (ds?.sources) {
+        for (const src of Object.values(ds.sources)) {
+          items.push({
+            name: src.name,
+            rows: src.rows,
+            doi: src.doi,
+            citation: src.citation,
+            url: src.url,
+            license: src.license,
+          });
+        }
       }
     }
     const reqDs = cat.datasets.find((d) => d.id === 'requirements');
@@ -1302,11 +1430,13 @@ export class HeaderComponent {
   }
 
   async switchDatasetTab(
-    tab: 'effort' | 'rates' | 'requirements' | 'feasibility' | 'sources',
+    tab: 'effort' | 'risk' | 'rates' | 'requirements' | 'feasibility' | 'sources',
   ): Promise<void> {
     this.datasetTab.set(tab);
     if (tab === 'effort' && !this.effortData()) {
       await this.filterEffortBenchmarks(this.effortSourceFilter);
+    } else if (tab === 'risk' && !this.riskData()) {
+      await this.filterRiskBenchmarks(this.riskSourceFilter);
     } else if (tab === 'rates' && !this.ratesData()) {
       await this.filterRateBenchmarks(this.rateRegionFilter);
     } else if (tab === 'requirements' && !this.requirementsData()) {
@@ -1323,6 +1453,16 @@ export class HeaderComponent {
       this.effortData.set(res);
     } catch {
       this.effortData.set(null);
+    }
+  }
+
+  async filterRiskBenchmarks(source: string): Promise<void> {
+    this.riskSourceFilter = source;
+    try {
+      const res = await this.api.getRiskBenchmarks(source, 60);
+      this.riskData.set(res);
+    } catch {
+      this.riskData.set(null);
     }
   }
 

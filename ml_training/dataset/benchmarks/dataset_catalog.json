@@ -1,14 +1,16 @@
 {
-  "generated_at": "2026-12-27T12:09:56.025684+00:00",
+  "generated_at": "2026-12-27T12:21:28.578945+00:00",
   "summary": {
     "total_empirical_projects": 1030,
-    "total_empirical_requirements": 969,
-    "total_empirical_rate_benchmarks": 72,
+    "total_empirical_risk_cases": 7745,
+    "total_empirical_requirements": 1369,
+    "total_empirical_rate_benchmarks": 83,
     "stackoverflow_2026_respondents": 30903,
     "stackoverflow_2026_valid_salaries": 12806,
+    "kaggle_raw_salary_records": 22770,
     "total_synthetic_feasibility_cases": 1200,
-    "total_all_records": 3271,
-    "empirical_source_count": 11
+    "total_all_records": 11427,
+    "empirical_source_count": 17
   },
   "datasets": [
     {
@@ -161,14 +163,55 @@
       }
     },
     {
+      "id": "risk",
+      "title": "Project Delivery Risk & Cost Feasibility Corpus (3 Kaggle Suites)",
+      "provenance": "Real Bundled Kaggle Open Data (AI PM Risk + PM Risk Raw + Eng. Cost Feasibility)",
+      "total_records": 7745,
+      "sources_count": 3,
+      "files": {
+        "csv": "benchmarks/kaggle_risk_feasibility.csv",
+        "jsonl": "benchmarks/kaggle_risk_feasibility.jsonl"
+      },
+      "sources": {
+        "ai_pm_delivery_risk": {
+          "name": "AI Project Manager — Project Delivery Risk (Kaggle)",
+          "rows": 500,
+          "doi": "kaggle/nithinkishoreracha",
+          "citation": "Racha, N. K. AI Project Manager — Project Delivery Risk Dataset (500 software/IT delivery projects). Kaggle.",
+          "url": "https://www.kaggle.com/datasets/nithinkishoreracha/ai-project-manager-project-delivery-risk-dataset",
+          "license": "Kaggle Community Open Data",
+          "notes": "Schedule & budget variance, requirements churn, open/critical defects, and Delivery_Risk labels."
+        },
+        "pm_risk_raw": {
+          "name": "Project Management Risk Prediction (Kaggle)",
+          "rows": 4000,
+          "doi": "kaggle/ka66ledata",
+          "citation": "Project Management Risk Prediction Raw Dataset (4,000 projects, 51 features). Kaggle.",
+          "url": "https://www.kaggle.com/datasets/ka66ledata/project-management-risk-raw",
+          "license": "Kaggle Community Open Data",
+          "notes": "4-tier Risk_Level (Low/Medium/High/Critical) with budget, timeline, complexity, and governance features."
+        },
+        "eng_cost_feasibility": {
+          "name": "Engineering Project Cost & Feasibility (Kaggle)",
+          "rows": 3245,
+          "doi": "kaggle/ziya07",
+          "citation": "Engineering Project Cost Feasibility Dataset (3,245 multi-criteria project evaluations). Kaggle.",
+          "url": "https://www.kaggle.com/datasets/ziya07/engineering-project-cost-feasibility-dataset",
+          "license": "Kaggle Community Open Data",
+          "notes": "Multi-criteria cost deviation, risk assessment score, and Feasible/Infeasible labels."
+        }
+      }
+    },
+    {
       "id": "requirements",
-      "title": "Software Requirements & NFR Corpus (PROMISE_exp)",
-      "provenance": "Real Peer-Reviewed Research Data",
-      "total_records": 969,
-      "sources_count": 1,
+      "title": "Software Requirements & NFR Corpus (PROMISE_exp + Kaggle)",
+      "provenance": "Real Peer-Reviewed & Open Research Data (969 PROMISE_exp + 400 Kaggle IoT/Enterprise + 977 Extended Raw)",
+      "total_records": 1369,
+      "sources_count": 3,
       "files": {
         "csv": "benchmarks/software_requirements_promise.csv",
-        "jsonl": "benchmarks/software_requirements_promise.jsonl"
+        "jsonl": "benchmarks/software_requirements_promise.jsonl",
+        "kaggle_extra_csv": "benchmarks/kaggle_requirements_extra.csv"
       },
       "stats": {
         "name": "PROMISE_exp (Expanded Software Requirements FR & NFR Corpus)",
@@ -204,30 +247,31 @@
     },
     {
       "id": "rates",
-      "title": "Stack Overflow 2026 Regional Developer Compensation & Rate Benchmarks",
-      "provenance": "Real Open Survey Data (30,903 respondents · 12,806 valid salaries · ODbL 1.0)",
-      "total_records": 72,
-      "sources_count": 1,
+      "title": "Global Developer Compensation & Consulting Rate Benchmarks (SO 2026 + Kaggle 22.7k)",
+      "provenance": "Real Open Survey & Salary Data (30,903 SO 2026 respondents + 22,770 Kaggle software salaries)",
+      "total_records": 83,
+      "sources_count": 2,
       "files": {
         "csv": "benchmarks/stackoverflow_2026_rate_benchmarks.csv",
-        "jsonl": "benchmarks/stackoverflow_2026_rate_benchmarks.jsonl"
+        "jsonl": "benchmarks/stackoverflow_2026_rate_benchmarks.jsonl",
+        "kaggle_salaries_csv": "benchmarks/kaggle_salary_role_benchmarks.csv"
       },
       "stats": {
-        "name": "Stack Overflow 2026 Annual Developer Survey (Regional x Role Compensation)",
-        "rows": 72,
+        "name": "Stack Overflow 2026 Developer Survey + Kaggle 22,770 Software Salaries",
+        "rows": 83,
         "respondents": 30903,
-        "valid_salaries": 12806,
-        "doi": "ODbL-1.0 / StackExchange-Survey-2026",
-        "citation": "Stack Exchange Inc. (2026). Stack Overflow Annual Developer Survey Public Dataset (30,903 respondents, 12,806 valid annual compensation records).",
+        "valid_salaries": 35576,
+        "doi": "ODbL-1.0 / StackExchange-2026 + Kaggle",
+        "citation": "Stack Exchange Inc. (2026) Developer Survey (30,903 respondents) & Kaggle Software Professional Salary Dataset (22,770 salaries).",
         "url": "https://github.com/StackExchange/Survey/tree/main/packages/archive/2026",
-        "license": "ODbL 1.0 / DbCL 1.0",
-        "notes": "Aggregated Median/P25/P75 annual salaries and implied consulting hourly rates across MENA, North America, Western Europe, APAC, LATAM, and Global."
+        "license": "ODbL 1.0 & Kaggle Open Data",
+        "notes": "Aggregated Median/P25/P75 annual salaries and implied consulting hourly rates across MENA, North America, Western Europe, APAC, LATAM, and 11 engineering roles."
       }
     },
     {
       "id": "feasibility",
       "title": "ScopePilot Deterministic Feasibility Dataset (Go / Conditional Go / No-Go)",
-      "provenance": "Deterministic Engine Synthetic Corpus (Calibrated to PROMISE Effort & Regional Rate Cards)",
+      "provenance": "Deterministic Engine Synthetic Corpus (Calibrated to PROMISE Effort, Kaggle Risk & SO 2026 Rates)",
       "total_records": 1200,
       "sources_count": 1,
       "files": {

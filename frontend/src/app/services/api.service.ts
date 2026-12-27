@@ -125,8 +125,23 @@ export interface RateBenchmarkSample {
   source_url: string;
 }
 
+export interface RiskBenchmarkSample {
+  record_id: string;
+  source_dataset: string;
+  source_record_id: string;
+  project_type: string;
+  team_size: number | null;
+  budget_usd: number;
+  duration_months: number;
+  complexity_indicator: string;
+  variance_pct: number;
+  original_label: string;
+  mapped_verdict: 'Go' | 'Conditional Go' | 'No-Go';
+  source_url: string;
+}
+
 export interface BenchmarkResponse<T> {
-  dataset: 'effort' | 'requirements' | 'rates';
+  dataset: 'effort' | 'risk' | 'requirements' | 'rates';
   total_records: number;
   filtered_count: number;
   filter_distribution: Record<string, number>;
@@ -146,10 +161,12 @@ export interface DatasetCatalog {
   generated_at: string;
   summary: {
     total_empirical_projects: number;
+    total_empirical_risk_cases?: number;
     total_empirical_requirements: number;
     total_empirical_rate_benchmarks?: number;
     stackoverflow_2026_respondents?: number;
     stackoverflow_2026_valid_salaries?: number;
+    kaggle_raw_salary_records?: number;
     total_synthetic_feasibility_cases: number;
     total_all_records: number;
     empirical_source_count: number;
@@ -794,6 +811,23 @@ export class ApiService {
     );
   }
 
+  async getRiskBenchmarks(
+    source?: string,
+    limit = 60,
+  ): Promise<BenchmarkResponse<RiskBenchmarkSample>> {
+    const params = new URLSearchParams();
+    params.set('dataset', 'risk');
+    params.set('limit', String(limit));
+    if (source && source !== 'all') {
+      params.set('source', source);
+    }
+    return firstValueFrom(
+      this.http.get<BenchmarkResponse<RiskBenchmarkSample>>(
+        `${this.apiBase}/dataset/benchmarks?${params.toString()}`,
+      ),
+    );
+  }
+
   async getRateBenchmarks(
     region?: string,
     limit = 100,
@@ -813,7 +847,14 @@ export class ApiService {
 
   getDatasetDownloadUrl(
     format: 'csv' | 'jsonl',
-    dataset: 'feasibility' | 'effort' | 'requirements' | 'rates' = 'feasibility',
+    dataset:
+      | 'feasibility'
+      | 'effort'
+      | 'risk'
+      | 'requirements'
+      | 'kaggle_requirements'
+      | 'rates'
+      | 'kaggle_salaries' = 'feasibility',
   ): string {
     return `${this.apiBase}/dataset/download?dataset=${dataset}&format=${format}`;
   }
