@@ -96,6 +96,8 @@ export class ApiService {
   readonly traceEvents = signal<AgentTraceEvent[]>([]);
   readonly activeProposal = signal<ProposalReport | null>(null);
   readonly selectedOptionKey = signal<OptionKey>('balanced');
+  readonly selectedStrategy = signal<'Build' | 'Buy' | 'Hybrid' | null>(null);
+  readonly activeDashboardTab = signal<'overview' | 'feasibility' | 'budget' | 'roadmap'>('overview');
   readonly isStreaming = signal<boolean>(false);
   readonly errorMessage = signal<string | null>(null);
   readonly health = signal<HealthResponse | null>(null);
@@ -251,6 +253,7 @@ export class ApiService {
       this.traceEvents.set([]);
       if (detail.latest_proposal) {
         this.selectedOptionKey.set(detail.latest_proposal.recommended_option_key);
+        this.selectedStrategy.set(null);
       }
     } catch (err) {
       this.errorMessage.set(

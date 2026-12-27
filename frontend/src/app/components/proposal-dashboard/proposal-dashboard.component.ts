@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject } from '@angular/core';
 
 import { ApiService } from '../../services/api.service';
 import { FirebaseService } from '../../services/firebase.service';
@@ -272,7 +272,7 @@ export class ProposalDashboardComponent {
   readonly api = inject(ApiService);
   readonly firebase = inject(FirebaseService);
   readonly theme = inject(ThemeService);
-  readonly activeTab = signal<DashboardTab>('overview');
+  readonly activeTab = this.api.activeDashboardTab;
 
   readonly tabs: { key: DashboardTab; label: string }[] = [
     { key: 'overview', label: 'Overview & Options' },

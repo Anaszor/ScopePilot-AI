@@ -756,51 +756,128 @@ def _detects_parameter_challenge(message: str) -> bool:
 
 
 def _is_open_question_during_discovery(message: str) -> bool:
-    """Detect when a user asks a conceptual/advisory question during discovery instead of answering scope."""
+    """Detect pure conceptual/meta questions during discovery without hijacking real project briefs."""
     stripped = message.strip()
     lower = stripped.lower()
-    if not stripped.endswith("?") and not lower.startswith(
-        ("what is", "what are", "why ", "how do", "how does", "explain ", "can you explain", "tell me about")
-    ):
-        return False
-    # If the message ALSO includes concrete scope data (numbers/budgets/integrations), treat as scope answer
+
+    # Never hijack a message that describes a project to build or contains concrete scope numbers
     has_scope_facts = bool(
-        re.search(r"(?:\$|usd)\d|\d+\s*(?:users|staff|warehouses|weeks|months)", lower)
-        or any(k in lower for k in ("odoo", "sap", "stripe", "hipaa", "gdpr", "pdpl", "mena", "europe"))
+        re.search(r"(?:\$|usd)\d|\d+\s*(?:users|staff|warehouses|weeks|months|days|clinics|stores)", lower)
+        or any(
+            k in lower
+            for k in (
+                "i want to build",
+                "we want to build",
+                "we need a",
+                "build a ",
+                "build an ",
+                "create a ",
+                "develop a ",
+                "scoping a",
+                "project is",
+            )
+        )
     )
-    return not has_scope_facts
+    if has_scope_facts:
+        return False
+
+    # Only intercept genuine conceptual/meta questions
+    conceptual_prefixes = (
+        "what is ",
+        "what are ",
+        "what does ",
+        "why is ",
+        "why do ",
+        "how do you ",
+        "how does ",
+        "explain ",
+        "can you explain",
+        "difference between",
+        "compare ",
+        "which tech stack",
+        "which stack",
+        "where is the dataset",
+        "do you have a dataset",
+    )
+    is_meta_q = lower.startswith(conceptual_prefixes) or any(
+        kw in lower
+        for kw in (
+            "no-go",
+            "not feasible",
+            "always feasible",
+            "dataset",
+            "pdpl",
+            "gdpr",
+            "hipaa",
+            "pci-dss",
+            "build vs buy",
+            "capex",
+            "opex",
+            "roi formula",
+            "tech stack",
+            "flutter",
+            "react native",
+            "angular",
+            "python",
+            "fastapi",
+            "cloud hosting",
+        )
+    )
+    return is_meta_q and (stripped.endswith("?") or lower.startswith(conceptual_prefixes))
 
 
-def _answer_general_consulting_question(question: str) -> str:
+def _answer_general_consulting_question(question: str, ctx: dict[str, Any] | None = None) -> str:
     q = question.lower()
+    active_title = (ctx or {}).get("project_title") or "your initiative"
+
     if any(k in q for k in ("no-go", "not feasible", "always feasible", "unfeasible")):
         return (
             "ScopePilot triggers a **No-Go (Not Feasible)** verdict deterministically whenever:\n"
             "- **Negative 3-Year ROI** (`ROI < 0%`) — 3-year total cost exceeds projected operational/revenue benefit.\n"
             "- **Severe Budget Shortfall** — estimated CapEx is more than **2×** your stated budget envelope.\n"
             "- **Unrealistic Schedule** — requested deadline is under **45%** of the engineering baseline (e.g., demanding a 16-week platform in 3 weeks).\n"
-            "- **Critical Pillar Blocker** — any of the 5 pillars (Financial, Technical, Operational, Schedule, Legal) drops below **38/100**.\n\n"
-            "Try testing a constrained scenario like: *\"We need a multi-region ERP + mobile app for 15 users in 3 weeks with a $15,000 budget.\"* — it will immediately return **No-Go** with concrete pivot recommendations."
+            "- **Critical Pillar Blocker** — any of the 5 pillars drops below **38/100**.\n\n"
+            "Try testing a constrained scenario like: *\"We need a multi-region ERP + mobile app for 15 users in 3 weeks with a $15,000 budget.\"* — it will immediately return **No-Go**."
         )
     if any(k in q for k in ("dataset", "training data", "csv", "jsonl")):
         return (
-            "ScopePilot includes a **1,200-record Consulting Feasibility Dataset** (`Go`, `Conditional Go`, and `No-Go` cases across 12 industries and 5 regions) "
-            "generated with deterministic financial & 5-pillar ground-truth labels.\n\n"
-            "- Click **Dataset** in the top navigation bar to browse, filter by verdict (`No-Go`, `Conditional Go`, `Go`), load any case into chat, or download **CSV / JSONL**."
+            "ScopePilot includes a **1,200-record Consulting Feasibility Dataset** (`450 Go`, `402 Conditional Go`, `348 No-Go`) "
+            "across 12 industries and 5 regions with deterministic financial & 5-pillar ground-truth labels.\n\n"
+            "- Click **Dataset** in the top bar to filter by verdict, test any row live, or download **CSV / JSONL**."
         )
     if any(k in q for k in ("pdpl", "gdpr", "hipaa", "pci", "compliance")):
         return (
-            "Here's how compliance shapes feasibility & budget:\n"
-            "- **PDPL (MENA)** & **GDPR (EU):** Require consent tracking, data-subject rights, encryption at rest/in transit, and regional data residency.\n"
-            "- **HIPAA (Healthcare):** Requires BAA-covered cloud hosting, strict PHI audit logs, and role-based access control.\n"
-            "- **PCI-DSS (Payments):** Avoid storing raw card PANs by using tokenized gateways (Stripe/Tap/Checkout) to cut compliance cost by 60%+.\n\n"
-            "Whenever you're ready, share your project scope in your own words and I'll model it."
+            "How regulatory compliance shapes scope and cost:\n"
+            "- **PDPL (MENA)** & **GDPR (EU):** Consent tracking, data-subject rights, encryption at rest/in transit, and regional data residency.\n"
+            "- **HIPAA (Healthcare):** BAA-covered cloud hosting, strict PHI audit logs, and role-based access control.\n"
+            "- **PCI-DSS (Payments):** Use tokenized hosted gateways (Stripe / Tap / Checkout) so raw card numbers never hit your servers—cutting compliance cost by ~60%."
+        )
+    if any(k in q for k in ("tech stack", "stack", "flutter", "react native", "mobile", "angular", "fastapi", "python")):
+        return (
+            f"Recommended architecture stack for **{active_title}**:\n"
+            "- **Backend & AI:** Python 3.12 + **FastAPI** (async), **PostgreSQL** for transactional data, and **Qdrant** for hybrid RAG search.\n"
+            "- **Web Frontend:** **Angular** standalone components + Signals + Tailwind CSS for enterprise dashboards.\n"
+            "- **Mobile / Field:** Use a **PWA** first to save ~25% CapEx, or **Flutter / React Native** if you need offline barcode scanning, push notifications, and native iOS/Android store distribution."
+        )
+    if any(k in q for k in ("build vs buy", "buy vs build", "saas", "hybrid", "off-the-shelf")):
+        return (
+            "How we decide **Build vs. Buy vs. Hybrid**:\n"
+            "- **Buy (SaaS):** Best when 85%+ of your workflow is standard and budget is under **$50k**—fastest launch (4–6 weeks).\n"
+            "- **Hybrid (Most Common):** Reuse managed auth, payments, and cloud infrastructure while custom-building only the 20% differentiating workflows.\n"
+            "- **Custom Build:** Justified only when per-seat SaaS licensing grows faster than custom TCO or proprietary logic is your core moat."
+        )
+    if any(k in q for k in ("capex", "opex", "roi", "tco", "cost", "pricing", "rate", "budget", "calculate")):
+        return (
+            "All ScopePilot financial math is **100% deterministic** via SQL/Python MCP tools (the LLM never invents numbers):\n"
+            "- **CapEx:** Role hours × Regional SQL Rate Card (`MENA`, `North America`, `Western Europe`, `APAC`, `LATAM`) + Contingency (12–18%).\n"
+            "- **Monthly OpEx:** Cloud compute, managed DB/Vector DB, security/monitoring + 18% annual support SLA.\n"
+            "- **3-Year ROI & Payback:** Modeled month-by-month across 36 months with a realistic 2-month post-launch adoption ramp."
         )
     return (
-        "Happy to answer that! In this workspace you can ask open-ended questions at any point, "
-        "describe your project naturally in your own words (including tight budgets or deadlines to stress-test **Go vs. No-Go**), "
-        "or say **\"re-ask questions\"** / **\"start over\"** anytime to scope a brand-new idea.\n\n"
-        "What would you like to explore or clarify?"
+        f"Regarding *\"{question.strip()[:120]}\"*:\n"
+        f"- Right now ScopePilot is running in **Built-In Deterministic Mode** (no external LLM API key connected), so open-ended Q&A covers scoping, architecture, Build vs. Buy, compliance, ROI math, and feasibility stress-testing.\n"
+        "- To get unrestricted frontier AI answers on any custom question, click **Connect AI** in the top bar and paste a free **Google Gemini**, **OpenAI**, or **Claude** key.\n"
+        "- Or share your project scope (users, budget, deadline, region) right here and I'll model it immediately."
     )
 
 
@@ -1041,7 +1118,7 @@ async def interviewer_node(state: ScopePilotState) -> dict[str, Any]:
         and _is_open_question_during_discovery(user_msg)
     ):
         traces.append(_trace("Advisor", "started", "Answering client question during discovery..."))
-        fallback_ans = _answer_general_consulting_question(user_msg)
+        fallback_ans = _answer_general_consulting_question(user_msg, existing_ctx)
         reply = await router.complete_text(
             agent_name="advisor_discovery_qa",
             system_prompt=ADVISOR_SYSTEM_PROMPT,
