@@ -1,4 +1,4 @@
-"""Chat, Session, and Live LLM Connection API routes with Server-Sent Events (SSE) tracing."""
+"""Chat, Session (with strict ownership isolation), and Live LLM Connection API routes."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Any
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.agents.graph import stream_scopepilot_pipeline
+from app.auth import CallerContext, assert_owner_or_admin, get_caller_context
 from app.db.models import Message, Proposal, Session
 from app.db.session import AsyncSessionLocal, get_db
 from app.llm.router import (
@@ -33,6 +34,7 @@ from app.schemas.proposal import (
     SessionDetailResponse,
     SessionSummaryDTO,
 )
+from app.security import record_audit_event, validate_resource_id
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api", tags=["Chat & Sessions"])
@@ -53,46 +55,65 @@ class LLMTestRequest(BaseModel):
 @router.post("/llm/test")
 async def test_llm_connection(
     payload: LLMTestRequest,
+    caller: CallerContext = Depends(get_caller_context),
     x_llm_api_key: str | None = Header(default=None),
 ) -> dict[str, Any]:
     """Verify live Gemini, OpenAI, Anthropic, or Ollama credentials without storing them."""
     key = (x_llm_api_key or payload.api_key or "").strip()
     try:
-        return await get_llm_router().test_connection(
+        result = await get_llm_router().test_connection(
             provider=payload.provider,
             model=payload.model,
             api_key=key,
         )
+        record_audit_event(
+            action="llm_test",
+            actor=caller.actor_label,
+            outcome="allowed",
+            resource=payload.provider,
+        )
+        return result
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
+        logger.warning("LLM provider test failed for %s: %s", payload.provider, exc)
         raise HTTPException(
             status_code=502,
-            detail=f"Provider connection failed ({exc.__class__.__name__}): {str(exc)[:220]}",
+            detail=f"Provider connection failed ({exc.__class__.__name__}). Verify API key and model name.",
         ) from exc
 
 
 @router.post("/chat")
 async def chat_stream(
     request: ChatRequest,
+    caller: CallerContext = Depends(get_caller_context),
     db: AsyncSession = Depends(get_db),
     x_llm_provider: str | None = Header(default=None),
     x_llm_model: str | None = Header(default=None),
     x_llm_api_key: str | None = Header(default=None),
 ) -> StreamingResponse:
-    """Process a user prompt through the multi-agent LangGraph workflow and stream SSE updates."""
+    """Process a user prompt through the multi-agent LangGraph workflow with strict session ownership."""
     session_obj: Session | None = None
-    if request.session_id:
+    safe_req_session_id = (
+        validate_resource_id(request.session_id, "session_id")
+        if request.session_id
+        else None
+    )
+
+    if safe_req_session_id:
         res = await db.execute(
             select(Session)
             .options(selectinload(Session.messages), selectinload(Session.proposals))
-            .where(Session.id == request.session_id)
+            .where(Session.id == safe_req_session_id)
         )
         session_obj = res.scalar_one_or_none()
+        if session_obj is not None:
+            assert_owner_or_admin(session_obj.owner_id, caller, "session", session_obj.id)
 
     if session_obj is None:
         session_obj = Session(
-            id=request.session_id or str(uuid4()),
+            id=safe_req_session_id or str(uuid4()),
+            owner_id=caller.owner_id,
             title=request.message.strip()[:80] or "New Advisory Session",
             status="discovering",
             discovery_context={},
@@ -123,6 +144,7 @@ async def chat_stream(
     await db.commit()
 
     session_id = session_obj.id
+    owner_id = session_obj.owner_id
     existing_ctx = dict(session_obj.discovery_context or {})
     conversation_history = existing_messages + [{"role": "user", "content": request.message.strip()}]
 
@@ -202,6 +224,7 @@ async def chat_stream(
                     )
                     proposal_row = Proposal(
                         id=final_proposal["proposal_id"],
+                        owner_id=owner_id,
                         session_id=session_id,
                         project_title=final_proposal["project_title"],
                         domain=final_proposal["discovery_context"]["domain"],
@@ -250,9 +273,15 @@ async def chat_stream(
                 )
 
             yield _sse_event("done", {"session_id": session_id, "status": "ok"})
-        except Exception as exc:
+        except Exception:
             logger.exception("Error during SSE chat pipeline for session %s", session_id)
-            yield _sse_event("error", {"message": str(exc), "session_id": session_id})
+            yield _sse_event(
+                "error",
+                {
+                    "message": "Advisory pipeline encountered an internal error. Please retry.",
+                    "session_id": session_id,
+                },
+            )
         finally:
             reset_request_llm_override(token)
 
@@ -260,7 +289,7 @@ async def chat_stream(
         event_generator(),
         media_type="text/event-stream",
         headers={
-            "Cache-Control": "no-cache",
+            "Cache-Control": "no-cache, no-store",
             "Connection": "keep-alive",
             "X-Accel-Buffering": "no",
         },
@@ -268,14 +297,16 @@ async def chat_stream(
 
 
 @router.get("/sessions", response_model=list[SessionSummaryDTO])
-async def list_sessions(db: AsyncSession = Depends(get_db)) -> list[SessionSummaryDTO]:
-    """List recent ScopePilot advisory sessions."""
-    result = await db.execute(
-        select(Session)
-        .options(selectinload(Session.proposals))
-        .order_by(desc(Session.updated_at))
-        .limit(25)
-    )
+async def list_sessions(
+    all_users: bool = Query(default=False),
+    caller: CallerContext = Depends(get_caller_context),
+    db: AsyncSession = Depends(get_db),
+) -> list[SessionSummaryDTO]:
+    """List advisory sessions owned by the current caller (or all users for Admins with all_users=true)."""
+    stmt = select(Session).options(selectinload(Session.proposals))
+    if not (caller.is_admin and all_users):
+        stmt = stmt.where(Session.owner_id == caller.owner_id)
+    result = await db.execute(stmt.order_by(desc(Session.updated_at)).limit(25))
     sessions = result.scalars().all()
     items: list[SessionSummaryDTO] = []
     for s in sessions:
@@ -296,17 +327,21 @@ async def list_sessions(db: AsyncSession = Depends(get_db)) -> list[SessionSumma
 
 @router.get("/sessions/{session_id}", response_model=SessionDetailResponse)
 async def get_session(
-    session_id: str, db: AsyncSession = Depends(get_db)
+    session_id: str,
+    caller: CallerContext = Depends(get_caller_context),
+    db: AsyncSession = Depends(get_db),
 ) -> SessionDetailResponse:
-    """Retrieve a single session with full conversation history and latest proposal."""
+    """Retrieve a single owned session with conversation history and latest proposal."""
+    safe_id = validate_resource_id(session_id, "session_id")
     result = await db.execute(
         select(Session)
         .options(selectinload(Session.messages), selectinload(Session.proposals))
-        .where(Session.id == session_id)
+        .where(Session.id == safe_id)
     )
     session_obj = result.scalar_one_or_none()
     if session_obj is None:
-        raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found.")
+        raise HTTPException(status_code=404, detail=f"Session '{safe_id}' not found.")
+    assert_owner_or_admin(session_obj.owner_id, caller, "session", session_obj.id)
 
     messages_dto: list[ChatMessageDTO] = []
     for msg in sorted(session_obj.messages, key=lambda m: m.created_at):
@@ -337,3 +372,28 @@ async def get_session(
         created_at=session_obj.created_at,
         updated_at=session_obj.updated_at,
     )
+
+
+@router.delete("/sessions/{session_id}")
+async def delete_session(
+    session_id: str,
+    caller: CallerContext = Depends(get_caller_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, str]:
+    """Delete an advisory session and its associated messages/proposals (Owner or Admin only)."""
+    safe_id = validate_resource_id(session_id, "session_id")
+    res = await db.execute(select(Session).where(Session.id == safe_id))
+    session_obj = res.scalar_one_or_none()
+    if session_obj is None:
+        raise HTTPException(status_code=404, detail=f"Session '{safe_id}' not found.")
+    assert_owner_or_admin(session_obj.owner_id, caller, "session", session_obj.id)
+
+    await db.delete(session_obj)
+    await db.commit()
+    record_audit_event(
+        action="session_deleted",
+        actor=caller.actor_label,
+        outcome="allowed",
+        resource=f"session:{safe_id}",
+    )
+    return {"status": "deleted", "session_id": safe_id}

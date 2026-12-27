@@ -266,3 +266,84 @@ async def test_nogo_verdict_reask_dynamic_questions_and_dataset_api() -> None:
         assert csv_res.status_code == 200
         assert "verdict_reason" in csv_res.text.splitlines()[0]
 
+
+@pytest.mark.asyncio
+async def test_ownership_isolation_idor_and_api_security_headers() -> None:
+    await seed_database()
+    owner_a_headers = {"X-Client-Session-Key": "owner-alpha-secret-key-123456"}
+    owner_b_headers = {"X-Client-Session-Key": "owner-bravo-secret-key-987654"}
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        # 1. OWASP security headers & no-store cache headers on API responses
+        h_res = await client.get("/api/health")
+        assert h_res.headers.get("x-content-type-options") == "nosniff"
+        assert h_res.headers.get("x-frame-options") == "DENY"
+        assert h_res.headers.get("referrer-policy") == "strict-origin-when-cross-origin"
+        assert "no-store" in (h_res.headers.get("cache-control") or "")
+        assert h_res.headers.get("x-request-id")
+
+        # 2. Malformed Authorization header & unauthenticated Admin Audit Log must return 401
+        bad_auth = await client.get("/api/me", headers={"Authorization": "Basic fake"})
+        assert bad_auth.status_code == 401
+        unauth_audit = await client.get("/api/admin/audit-log")
+        assert unauth_audit.status_code == 401
+
+        # 3. Invalid resource ID format rejected with 400
+        bad_id = await client.get("/api/proposals/bad$id!", headers=owner_a_headers)
+        assert bad_id.status_code == 400
+
+        # 4. Owner A creates a session + proposal
+        r_a = await client.post(
+            "/api/chat",
+            headers=owner_a_headers,
+            json={
+                "message": "We need a multi-clinic platform for 300 staff in MENA with $180k budget",
+                "force_generate": True,
+            },
+        )
+        assert r_a.status_code == 200
+        events_a = _parse_sse_stream(r_a.text)
+        sess_a = next(e for e in events_a if e["event"] == "session")["data"]["session_id"]
+        prop_a = next(e for e in events_a if e["event"] == "proposal")["data"]["proposal"]["proposal_id"]
+
+        # 5. Owner B CANNOT see Owner A's session or proposal in listings
+        list_sess_b = await client.get("/api/sessions", headers=owner_b_headers)
+        assert list_sess_b.status_code == 200
+        assert all(s["id"] != sess_a for s in list_sess_b.json())
+
+        list_prop_b = await client.get("/api/proposals", headers=owner_b_headers)
+        assert list_prop_b.status_code == 200
+        assert all(p["proposal_id"] != prop_a for p in list_prop_b.json())
+
+        # 6. Owner B gets 403 Forbidden (IDOR blocked!) on read, chat hijack, sensitivity, export, delete
+        assert (await client.get(f"/api/sessions/{sess_a}", headers=owner_b_headers)).status_code == 403
+        assert (
+            await client.post(
+                "/api/chat",
+                headers=owner_b_headers,
+                json={"session_id": sess_a, "message": "Hijack attempt"},
+            )
+        ).status_code == 403
+        assert (await client.get(f"/api/proposals/{prop_a}", headers=owner_b_headers)).status_code == 403
+        assert (
+            await client.post(
+                f"/api/proposals/{prop_a}/sensitivity",
+                headers=owner_b_headers,
+                json={"cost_overrun_percent": 10, "launch_delay_months": 1, "benefit_variance_percent": 0},
+            )
+        ).status_code == 403
+        assert (
+            await client.get(f"/api/proposals/{prop_a}/export?format=json", headers=owner_b_headers)
+        ).status_code == 403
+        assert (await client.delete(f"/api/sessions/{sess_a}", headers=owner_b_headers)).status_code == 403
+
+        # 7. Owner A CAN read, export, and delete their own session
+        assert (await client.get(f"/api/sessions/{sess_a}", headers=owner_a_headers)).status_code == 200
+        assert (
+            await client.get(f"/api/proposals/{prop_a}/export?format=json", headers=owner_a_headers)
+        ).status_code == 200
+        del_res = await client.delete(f"/api/sessions/{sess_a}", headers=owner_a_headers)
+        assert del_res.status_code == 200
+        assert (await client.get(f"/api/sessions/{sess_a}", headers=owner_a_headers)).status_code == 404
+
+

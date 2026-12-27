@@ -25,33 +25,35 @@ import { FirebaseService } from '../../services/firebase.service';
           Save <span class="hidden sm:inline">to Cloud</span>
         }
       </button>
-      <a
+      <button
         id="export-pdf-link"
-        [href]="api.getExportUrl(proposalId, 'pdf')"
-        target="_blank"
-        rel="noopener"
+        type="button"
         class="sp-btn-primary px-3 py-1.5 text-[11px]"
+        [disabled]="exporting() !== null"
+        (click)="download('pdf')"
       >
-        PDF <span class="hidden sm:inline">Report</span>
-      </a>
-      <a
+        {{ exporting() === 'pdf' ? 'Exporting...' : 'PDF' }}
+        <span class="hidden sm:inline" [class.hidden]="exporting() === 'pdf'">Report</span>
+      </button>
+      <button
         id="export-xlsx-link"
-        [href]="api.getExportUrl(proposalId, 'xlsx')"
-        target="_blank"
-        rel="noopener"
+        type="button"
         class="sp-btn-secondary px-2.5 py-1.5 text-[11px]"
+        [disabled]="exporting() !== null"
+        (click)="download('xlsx')"
       >
-        Excel <span class="hidden sm:inline">.xlsx</span>
-      </a>
-      <a
+        {{ exporting() === 'xlsx' ? '...' : 'Excel' }}
+        <span class="hidden sm:inline" [class.hidden]="exporting() === 'xlsx'">.xlsx</span>
+      </button>
+      <button
         id="export-json-link"
-        [href]="api.getExportUrl(proposalId, 'json')"
-        target="_blank"
-        rel="noopener"
+        type="button"
         class="sp-btn-secondary px-2.5 py-1.5 text-[11px]"
+        [disabled]="exporting() !== null"
+        (click)="download('json')"
       >
-        JSON
-      </a>
+        {{ exporting() === 'json' ? '...' : 'JSON' }}
+      </button>
     </div>
   `,
 })
@@ -63,6 +65,16 @@ export class ExportBarComponent {
 
   readonly saving = signal<boolean>(false);
   readonly savedOk = signal<boolean>(false);
+  readonly exporting = signal<'pdf' | 'xlsx' | 'json' | null>(null);
+
+  async download(format: 'pdf' | 'xlsx' | 'json'): Promise<void> {
+    this.exporting.set(format);
+    try {
+      await this.api.downloadExport(this.proposalId, format);
+    } finally {
+      this.exporting.set(null);
+    }
+  }
 
   async saveToCloud(): Promise<void> {
     const proposal = this.api.activeProposal();

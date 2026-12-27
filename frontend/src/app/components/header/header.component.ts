@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import {
   AdminUserItem,
   ApiService,
+  AuditEventItem,
   DatasetSample,
   DatasetSummary,
   LlmProviderOption,
@@ -369,6 +370,18 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
             >
               RBAC Users
             </button>
+            <button
+              type="button"
+              class="rounded-lg px-3 py-1.5 text-xs font-semibold transition"
+              [ngClass]="
+                adminTab() === 'audit'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'text-[var(--sp-text-muted)] hover:text-[var(--sp-text)]'
+              "
+              (click)="loadAdminAudit()"
+            >
+              Security Audit
+            </button>
           </div>
 
           @if (adminNotice(); as msg) {
@@ -490,6 +503,42 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
                     <option value="consultant">Consultant</option>
                     <option value="admin">Admin</option>
                   </select>
+                </div>
+              }
+            </div>
+          }
+
+          @if (adminTab() === 'audit') {
+            <div class="space-y-2 max-h-64 overflow-y-auto">
+              @if (adminAudit().length === 0) {
+                <p class="text-xs text-[var(--sp-text-muted)]">
+                  No security events logged yet in this instance.
+                </p>
+              }
+              @for (ev of adminAudit(); track ev.id) {
+                <div class="rounded-lg border border-[var(--sp-border)] bg-[var(--sp-surface-2)] px-3 py-2 text-[11px] space-y-0.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-mono font-bold text-[var(--sp-text)]">{{ ev.action }}</span>
+                    <span
+                      class="rounded px-1.5 py-0.5 text-[9.5px] font-bold uppercase"
+                      [ngClass]="
+                        ev.outcome === 'allowed'
+                          ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-rose-500/12 text-rose-700 dark:text-rose-300'
+                      "
+                    >
+                      {{ ev.outcome }}
+                    </span>
+                  </div>
+                  <div class="text-[var(--sp-text-2)] truncate">
+                    Actor: <span class="font-mono">{{ ev.actor }}</span>
+                    @if (ev.resource) {
+                      · Resource: <span class="font-mono">{{ ev.resource }}</span>
+                    }
+                  </div>
+                  @if (ev.detail) {
+                    <div class="text-[var(--sp-text-muted)] truncate">{{ ev.detail }}</div>
+                  }
                 </div>
               }
             </div>
@@ -691,10 +740,11 @@ export class HeaderComponent {
   datasetVerdictFilter = 'all';
 
   // Admin modal state
-  readonly adminTab = signal<'defaults' | 'rates' | 'users'>('defaults');
+  readonly adminTab = signal<'defaults' | 'rates' | 'users' | 'audit'>('defaults');
   readonly adminNotice = signal<string | null>(null);
   readonly adminRates = signal<RateCardItem[]>([]);
   readonly adminUsers = signal<AdminUserItem[]>([]);
+  readonly adminAudit = signal<AuditEventItem[]>([]);
   adminRateRegion = 'MENA';
   draftDefaults: WorkspaceDefaults = {
     default_region: 'MENA',
@@ -702,6 +752,17 @@ export class HeaderComponent {
     default_contingency_percent: 15,
     default_strategy: 'Hybrid',
   };
+
+  async loadAdminAudit(): Promise<void> {
+    this.adminTab.set('audit');
+    this.adminNotice.set(null);
+    try {
+      const events = await this.api.getSecurityAuditLog();
+      this.adminAudit.set(events);
+    } catch {
+      this.adminNotice.set('Unable to load security audit log. Verify Admin sign-in.');
+    }
+  }
 
   async openDatasetModal(): Promise<void> {
     this.api.showDatasetModal.set(true);

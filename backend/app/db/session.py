@@ -1,6 +1,7 @@
 """Async SQLAlchemy 2.0 engine and session dependency."""
 
 from collections.abc import AsyncGenerator
+from contextlib import suppress
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
@@ -38,9 +39,16 @@ AsyncSessionLocal = async_sessionmaker(
 
 
 async def init_db() -> None:
-    """Create database tables if they do not yet exist."""
+    """Create database tables if they do not yet exist and ensure ownership columns exist."""
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        for table_name in ("sessions", "proposals"):
+            with suppress(Exception):
+                await conn.execute(
+                    text(
+                        f"ALTER TABLE {table_name} ADD COLUMN owner_id VARCHAR(128) DEFAULT 'guest:anonymous'"
+                    )
+                )
 
 
 async def check_db_health() -> tuple[bool, str]:

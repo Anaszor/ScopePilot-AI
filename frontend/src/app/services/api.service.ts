@@ -75,7 +75,18 @@ export interface DatasetSummary {
   samples: DatasetSample[];
 }
 
+export interface AuditEventItem {
+  id: string;
+  timestamp: string;
+  action: string;
+  actor: string;
+  outcome: string;
+  resource: string;
+  detail: string;
+}
+
 const LLM_STORAGE_KEY = 'scopepilot_llm_config_v1';
+const CLIENT_KEY_STORAGE = 'scopepilot_client_key_v1';
 
 const DEFAULT_LLM_CONFIG: LlmConnectionConfig = {
   provider: 'builtin',
@@ -174,11 +185,33 @@ export class ApiService {
     }
   }
 
-  private async authHeaders(): Promise<HttpHeaders> {
+  private getOrCreateClientSessionKey(): string {
+    try {
+      const existing = localStorage.getItem(CLIENT_KEY_STORAGE);
+      if (existing && existing.length >= 16) {
+        return existing;
+      }
+      const generated =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `sp-${Date.now()}-${Math.random().toString(36).slice(2, 14)}`;
+      localStorage.setItem(CLIENT_KEY_STORAGE, generated);
+      return generated;
+    } catch {
+      return 'sp-ephemeral-session-key';
+    }
+  }
+
+  private async authHeaders(extra?: Record<string, string>): Promise<HttpHeaders> {
+    const raw: Record<string, string> = {
+      'X-Client-Session-Key': this.getOrCreateClientSessionKey(),
+      ...(extra ?? {}),
+    };
     const token = await this.firebase.getIdToken();
-    return token
-      ? new HttpHeaders({ Authorization: `Bearer ${token}` })
-      : new HttpHeaders();
+    if (token) {
+      raw['Authorization'] = `Bearer ${token}`;
+    }
+    return new HttpHeaders(raw);
   }
 
   async testLlmConnection(
@@ -186,7 +219,7 @@ export class ApiService {
     model: string,
     apiKey: string,
   ): Promise<{ connected: boolean; provider: string; model: string }> {
-    const headers = new HttpHeaders({ 'X-LLM-API-Key': apiKey.trim() });
+    const headers = await this.authHeaders({ 'X-LLM-API-Key': apiKey.trim() });
     return firstValueFrom(
       this.http.post<{ connected: boolean; provider: string; model: string }>(
         `${this.apiBase}/llm/test`,
@@ -232,8 +265,9 @@ export class ApiService {
 
   async loadSessions(): Promise<void> {
     try {
+      const headers = await this.authHeaders();
       const list = await firstValueFrom(
-        this.http.get<SessionSummary[]>(`${this.apiBase}/sessions`),
+        this.http.get<SessionSummary[]>(`${this.apiBase}/sessions`, { headers }),
       );
       this.sessions.set(list);
     } catch {
@@ -244,8 +278,9 @@ export class ApiService {
   async selectSession(id: string): Promise<void> {
     this.errorMessage.set(null);
     try {
+      const headers = await this.authHeaders();
       const detail = await firstValueFrom(
-        this.http.get<SessionDetail>(`${this.apiBase}/sessions/${id}`),
+        this.http.get<SessionDetail>(`${this.apiBase}/sessions/${id}`, { headers }),
       );
       this.sessionId.set(detail.id);
       this.messages.set(detail.messages);
@@ -262,11 +297,23 @@ export class ApiService {
     }
   }
 
+  async deleteSession(id: string): Promise<void> {
+    const headers = await this.authHeaders();
+    await firstValueFrom(
+      this.http.delete(`${this.apiBase}/sessions/${id}`, { headers }),
+    );
+    if (this.sessionId() === id) {
+      this.startNewSession();
+    }
+    await this.loadSessions();
+  }
+
   openSavedCloudProposal(reportJson: string): void {
     try {
       const parsed = JSON.parse(reportJson) as ProposalReport;
       this.activeProposal.set(parsed);
       this.selectedOptionKey.set(parsed.recommended_option_key);
+      this.selectedStrategy.set(null);
       this.setMobileView('proposal');
     } catch {
       this.errorMessage.set('Could not parse saved cloud proposal.');
@@ -279,6 +326,7 @@ export class ApiService {
     this.traceEvents.set([]);
     this.activeProposal.set(null);
     this.selectedOptionKey.set('balanced');
+    this.selectedStrategy.set(null);
     this.errorMessage.set(null);
     this.hasUnreadProposal.set(false);
     this.mobileView.set('chat');
@@ -308,6 +356,7 @@ export class ApiService {
 
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
+      'X-Client-Session-Key': this.getOrCreateClientSessionKey(),
     };
     const token = await this.firebase.getIdToken();
     if (token) {
@@ -450,10 +499,12 @@ export class ApiService {
     proposalId: string,
     payload: SensitivityRequest,
   ): Promise<SensitivityResponse> {
+    const headers = await this.authHeaders();
     return firstValueFrom(
       this.http.post<SensitivityResponse>(
         `${this.apiBase}/proposals/${proposalId}/sensitivity`,
         payload,
+        { headers },
       ),
     );
   }
@@ -524,8 +575,46 @@ export class ApiService {
     );
   }
 
+  async getSecurityAuditLog(): Promise<AuditEventItem[]> {
+    const headers = await this.authHeaders();
+    return firstValueFrom(
+      this.http.get<AuditEventItem[]>(`${this.apiBase}/admin/audit-log`, { headers }),
+    );
+  }
+
   getExportUrl(proposalId: string, format: 'pdf' | 'xlsx' | 'json'): string {
     return `${this.apiBase}/proposals/${proposalId}/export?format=${format}`;
+  }
+
+  async downloadExport(
+    proposalId: string,
+    format: 'pdf' | 'xlsx' | 'json',
+  ): Promise<void> {
+    this.errorMessage.set(null);
+    const headers: Record<string, string> = {
+      'X-Client-Session-Key': this.getOrCreateClientSessionKey(),
+    };
+    const token = await this.firebase.getIdToken();
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+    const res = await fetch(this.getExportUrl(proposalId, format), { headers });
+    if (!res.ok) {
+      this.errorMessage.set(`Export failed (HTTP ${res.status}). Verify session ownership.`);
+      return;
+    }
+    const blob = await res.blob();
+    const disp = res.headers.get('content-disposition') ?? '';
+    const match = /filename="?([^"]+)"?/i.exec(disp);
+    const filename = match?.[1] ?? `scopepilot-proposal.${format}`;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   async getDatasetSummary(

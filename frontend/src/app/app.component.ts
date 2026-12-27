@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, effect, inject } from '@angular/core';
 
 import { ChatPaneComponent } from './components/chat-pane/chat-pane.component';
 import { HeaderComponent } from './components/header/header.component';
@@ -24,9 +24,18 @@ export class AppComponent implements OnInit {
   readonly api = inject(ApiService);
   readonly firebase = inject(FirebaseService);
 
+  constructor() {
+    effect(() => {
+      // Reload strictly owned sessions whenever signed-in identity changes
+      this.firebase.user();
+      if (this.firebase.authReady()) {
+        void this.api.loadSessions();
+      }
+    });
+  }
+
   ngOnInit(): void {
     void this.api.loadHealth();
     void this.api.loadDefaults();
-    void this.api.loadSessions();
   }
 }

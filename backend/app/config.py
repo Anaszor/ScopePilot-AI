@@ -22,8 +22,19 @@ class Settings(BaseSettings):
     app_port: int = Field(default=8000)
     log_level: str = Field(default="INFO")
     cors_origins: str = Field(
-        default="http://localhost:4200,http://localhost:8080,http://localhost"
+        default=(
+            "http://localhost:4200,http://localhost:8080,http://localhost,"
+            "https://scopepilot-studio.cloud.run,"
+            "https://scopepilot-ai-926265173466.europe-west2.run.app,"
+            "https://scopepilot-ai-ydr3fvtr4q-nw.a.run.app"
+        )
     )
+
+    require_auth_for_api: bool = Field(default=False)
+    rate_limit_enabled: bool = Field(default=True)
+    rate_limit_chat_per_min: int = Field(default=30, ge=5, le=600)
+    rate_limit_api_per_min: int = Field(default=120, ge=20, le=2000)
+    max_request_body_bytes: int = Field(default=262_144, ge=4096)
 
     demo_mode: bool = Field(default=True)
     llm_provider: Literal["openai", "gemini", "anthropic", "ollama", "demo"] = Field(

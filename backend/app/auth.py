@@ -1,7 +1,8 @@
-"""Firebase Auth RS256 ID-token verification and FastAPI RBAC dependencies."""
+"""Firebase Auth RS256 ID-token verification, Caller Ownership Context, and RBAC dependencies."""
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import time
 from dataclasses import dataclass
@@ -11,6 +12,9 @@ import httpx
 import jwt
 from cryptography.x509 import load_pem_x509_certificate
 from fastapi import Depends, Header, HTTPException, status
+
+from app.config import get_settings
+from app.security import record_audit_event
 
 logger = logging.getLogger(__name__)
 
@@ -32,13 +36,30 @@ _user_roles_store: dict[str, dict[str, str]] = {}
 
 @dataclass(frozen=True)
 class AuthPrincipal:
-    """Verified caller identity and RBAC role."""
+    """Verified Firebase caller identity and RBAC role."""
 
     uid: str
     email: str
     email_verified: bool
     display_name: str
     role: RoleType
+
+
+@dataclass(frozen=True)
+class CallerContext:
+    """Unified caller ownership scope for both signed-in Firebase users and isolated guest browsers."""
+
+    owner_id: str
+    authenticated: bool
+    role: RoleType
+    is_admin: bool
+    principal: AuthPrincipal | None = None
+
+    @property
+    def actor_label(self) -> str:
+        if self.principal:
+            return f"{self.principal.email or self.principal.uid} ({self.role})"
+        return self.owner_id
 
 
 async def _get_google_public_certs() -> dict[str, str]:
@@ -93,14 +114,22 @@ def list_registered_users() -> list[dict[str, str]]:
     return sorted(_user_roles_store.values(), key=lambda u: (u["role"] != "admin", u["email"]))
 
 
-def set_user_role(uid: str, new_role: RoleType) -> dict[str, str]:
+def set_user_role(uid: str, new_role: RoleType, actor: str = "admin") -> dict[str, str]:
     """Update a user's RBAC role (cannot downgrade bootstrap admin)."""
     entry = _user_roles_store.get(uid)
     if entry is None:
         raise KeyError(f"User '{uid}' not found.")
     if entry["email"].lower() == BOOTSTRAP_ADMIN_EMAIL.lower() and new_role != "admin":
         raise ValueError("Cannot downgrade the primary bootstrapped admin account.")
+    prev = entry["role"]
     entry["role"] = new_role
+    record_audit_event(
+        action="role_updated",
+        actor=actor,
+        outcome="allowed",
+        resource=f"user:{uid}",
+        detail=f"{prev} -> {new_role}",
+    )
     return entry
 
 
@@ -112,6 +141,7 @@ async def verify_firebase_id_token(token: str) -> AuthPrincipal:
         certs = await _get_google_public_certs()
         cert_pem = certs.get(str(kid))
         if not cert_pem:
+            record_audit_event("auth_failed", "bearer", "failed", detail="Unknown signing kid")
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Unknown token signing key.",
@@ -123,11 +153,13 @@ async def verify_firebase_id_token(token: str) -> AuthPrincipal:
             algorithms=["RS256"],
             audience=FIREBASE_PROJECT_ID,
             issuer=f"https://securetoken.google.com/{FIREBASE_PROJECT_ID}",
+            leeway=30,
         )
     except HTTPException:
         raise
     except Exception as exc:
         logger.warning("Firebase ID token verification failed: %s", exc)
+        record_audit_event("auth_failed", "bearer", "failed", detail=exc.__class__.__name__)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired Firebase authentication token.",
@@ -158,13 +190,87 @@ async def verify_firebase_id_token(token: str) -> AuthPrincipal:
 async def get_optional_principal(
     authorization: str | None = Header(default=None),
 ) -> AuthPrincipal | None:
-    """Parse optional Bearer Firebase ID token; returns None for unauthenticated requests."""
-    if not authorization or not authorization.lower().startswith("bearer "):
+    """Parse optional Bearer Firebase ID token; rejects invalid Bearer tokens with 401."""
+    if not authorization:
         return None
+    if not authorization.lower().startswith("bearer "):
+        record_audit_event("auth_failed", "header", "failed", detail="Malformed Authorization header")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authorization header must use Bearer token format.",
+        )
     raw_token = authorization.split(" ", 1)[1].strip()
     if not raw_token:
-        return None
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Empty Bearer authentication token.",
+        )
     return await verify_firebase_id_token(raw_token)
+
+
+async def get_caller_context(
+    principal: AuthPrincipal | None = Depends(get_optional_principal),
+    x_client_session_key: str | None = Header(default=None),
+) -> CallerContext:
+    """Resolve strict per-user or per-guest-browser ownership scope."""
+    if principal is not None:
+        return CallerContext(
+            owner_id=f"user:{principal.uid}",
+            authenticated=True,
+            role=principal.role,
+            is_admin=(principal.role == "admin"),
+            principal=principal,
+        )
+
+    settings = get_settings()
+    if settings.require_auth_for_api:
+        record_audit_event("auth_required", "anonymous", "denied", detail="REQUIRE_AUTH_FOR_API=true")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required. Sign in with Google to access ScopePilot API.",
+        )
+
+    raw_key = (x_client_session_key or "").strip()
+    if len(raw_key) >= 8:
+        digest = hashlib.sha256(raw_key.encode("utf-8")).hexdigest()[:24]
+        return CallerContext(
+            owner_id=f"guest:{digest}",
+            authenticated=False,
+            role="client",
+            is_admin=False,
+            principal=None,
+        )
+
+    return CallerContext(
+        owner_id="guest:anonymous",
+        authenticated=False,
+        role="client",
+        is_admin=False,
+        principal=None,
+    )
+
+
+def assert_owner_or_admin(
+    resource_owner_id: str,
+    caller: CallerContext,
+    resource_type: str,
+    resource_id: str,
+) -> None:
+    """Enforce strict resource ownership (Owner or Admin only); prevents IDOR attacks."""
+    if caller.is_admin:
+        return
+    if resource_owner_id != caller.owner_id:
+        record_audit_event(
+            action="ownership_denied",
+            actor=caller.actor_label,
+            outcome="denied",
+            resource=f"{resource_type}:{resource_id}",
+            detail=f"Owner mismatch (resource owned by {resource_owner_id})",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"You do not have permission to access this {resource_type}.",
+        )
 
 
 async def require_user(
@@ -184,6 +290,12 @@ async def require_admin(
 ) -> AuthPrincipal:
     """Require Admin RBAC role."""
     if principal.role != "admin":
+        record_audit_event(
+            action="admin_denied",
+            actor=principal.email or principal.uid,
+            outcome="denied",
+            detail=f"Role '{principal.role}' attempted admin operation",
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Admin role required for this operation.",

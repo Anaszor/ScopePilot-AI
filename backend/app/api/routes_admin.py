@@ -19,6 +19,7 @@ from app.auth import (
 )
 from app.db.models import RoleRateCard
 from app.db.session import get_db
+from app.security import list_audit_events, record_audit_event
 
 router = APIRouter(prefix="/api", tags=["RBAC & Workspace Admin"])
 
@@ -106,10 +107,17 @@ async def get_workspace_defaults() -> dict[str, object]:
 @router.put("/settings/defaults")
 async def update_workspace_defaults(
     payload: WorkspaceDefaultsDTO,
-    _admin: AuthPrincipal = Depends(require_admin),
+    admin: AuthPrincipal = Depends(require_admin),
 ) -> dict[str, object]:
     """Update workspace defaults (Admin role required)."""
     _workspace_defaults.update(payload.model_dump())
+    record_audit_event(
+        action="defaults_updated",
+        actor=admin.email or admin.uid,
+        outcome="allowed",
+        resource="workspace_defaults",
+        detail=f"region={payload.default_region}, currency={payload.default_currency}",
+    )
     return {
         **_workspace_defaults,
         "currencies": CURRENCY_RATES_FROM_USD,
@@ -142,7 +150,7 @@ async def list_rate_cards(
 @router.put("/admin/rate-cards")
 async def update_rate_card(
     payload: RateCardUpdateItem,
-    _admin: AuthPrincipal = Depends(require_admin),
+    admin: AuthPrincipal = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, object]:
     """Update or insert a regional hourly rate card (Admin role required)."""
@@ -163,6 +171,13 @@ async def update_rate_card(
     else:
         row.hourly_rate_usd = payload.hourly_rate_usd
     await db.commit()
+    record_audit_event(
+        action="rate_card_updated",
+        actor=admin.email or admin.uid,
+        outcome="allowed",
+        resource=f"{payload.region}:{payload.role}",
+        detail=f"${payload.hourly_rate_usd}/hr",
+    )
     return {
         "region": row.region,
         "role": row.role,
@@ -182,12 +197,21 @@ async def get_admin_users(
 async def update_admin_user_role(
     uid: str,
     payload: UserRoleUpdateRequest,
-    _admin: AuthPrincipal = Depends(require_admin),
+    admin: AuthPrincipal = Depends(require_admin),
 ) -> dict[str, str]:
     """Assign an RBAC role to a workspace user (Admin only)."""
     try:
-        return set_user_role(uid, payload.role)
+        return set_user_role(uid, payload.role, actor=admin.email or admin.uid)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/admin/audit-log")
+async def get_security_audit_log(
+    limit: int = 80,
+    _admin: AuthPrincipal = Depends(require_admin),
+) -> list[dict[str, object]]:
+    """Return structured security audit events (Admin role required)."""
+    return list_audit_events(limit=limit)

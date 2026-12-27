@@ -1,4 +1,4 @@
-"""Proposal deliverable export endpoints: Executive PDF, multi-sheet Excel (.xlsx), and JSON."""
+"""Proposal deliverable export endpoints with strict ownership enforcement and safe filenames."""
 
 from __future__ import annotations
 
@@ -9,9 +9,11 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth import CallerContext, assert_owner_or_admin, get_caller_context
 from app.db.models import Proposal
 from app.db.session import get_db
 from app.schemas.proposal import ProposalReport
+from app.security import safe_download_filename, validate_resource_id
 from app.services.export_excel import generate_proposal_excel
 from app.services.export_pdf import generate_proposal_pdf
 from app.services.mcp_client import get_mcp_client
@@ -23,25 +25,28 @@ router = APIRouter(prefix="/api/proposals", tags=["Export"])
 async def export_proposal(
     proposal_id: str,
     format: Literal["pdf", "xlsx", "json"] = Query(default="pdf"),
+    caller: CallerContext = Depends(get_caller_context),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
-    """Export an advisory proposal as a styled PDF report, multi-sheet Excel workbook, or JSON."""
-    res = await db.execute(select(Proposal).where(Proposal.id == proposal_id))
+    """Export an owned advisory proposal as PDF, multi-sheet Excel (.xlsx), or JSON."""
+    safe_id = validate_resource_id(proposal_id, "proposal_id")
+    res = await db.execute(select(Proposal).where(Proposal.id == safe_id))
     row = res.scalar_one_or_none()
     if row is None:
-        raise HTTPException(status_code=404, detail=f"Proposal '{proposal_id}' not found.")
+        raise HTTPException(status_code=404, detail=f"Proposal '{safe_id}' not found.")
+    assert_owner_or_admin(row.owner_id, caller, "proposal", row.id)
 
     report = ProposalReport(**row.report_json)
     mcp = get_mcp_client()
     export_meta = await mcp.call_tool(
         "trigger_proposal_export",
         {
-            "proposal_id": proposal_id,
+            "proposal_id": safe_id,
             "export_format": format,
             "project_title": report.project_title,
         },
     )
-    filename = export_meta["filename"]
+    filename = safe_download_filename(str(export_meta["filename"]))
 
     if format == "json":
         return JSONResponse(

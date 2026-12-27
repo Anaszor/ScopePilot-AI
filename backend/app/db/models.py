@@ -22,6 +22,7 @@ class Session(Base):
     __tablename__ = "sessions"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    owner_id: Mapped[str] = mapped_column(String(128), index=True, default="guest:anonymous")
     title: Mapped[str] = mapped_column(String(255), default="New Advisory Session")
     status: Mapped[str] = mapped_column(String(50), default="discovering")
     discovery_context: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
@@ -65,6 +66,7 @@ class Proposal(Base):
     __tablename__ = "proposals"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    owner_id: Mapped[str] = mapped_column(String(128), index=True, default="guest:anonymous")
     session_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("sessions.id", ondelete="CASCADE"), index=True
     )

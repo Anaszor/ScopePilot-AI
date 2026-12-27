@@ -1,11 +1,12 @@
-"""Proposal listing, detail retrieval, and live What-If sensitivity analysis routes."""
+"""Proposal listing, detail retrieval, deletion, and What-If sensitivity routes with ownership isolation."""
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth import CallerContext, assert_owner_or_admin, get_caller_context
 from app.db.models import Proposal
 from app.db.session import get_db
 from app.schemas.proposal import (
@@ -16,15 +17,23 @@ from app.schemas.proposal import (
     SensitivityResponse,
     SensitivityScenario,
 )
+from app.security import record_audit_event, validate_resource_id
 from app.services.mcp_client import get_mcp_client
 
 router = APIRouter(prefix="/api/proposals", tags=["Proposals"])
 
 
 @router.get("", response_model=list[ProposalSummaryDTO])
-async def list_proposals(db: AsyncSession = Depends(get_db)) -> list[ProposalSummaryDTO]:
-    """List generated ScopePilot advisory proposals ordered by newest first."""
-    res = await db.execute(select(Proposal).order_by(desc(Proposal.created_at)).limit(50))
+async def list_proposals(
+    all_users: bool = Query(default=False),
+    caller: CallerContext = Depends(get_caller_context),
+    db: AsyncSession = Depends(get_db),
+) -> list[ProposalSummaryDTO]:
+    """List ScopePilot proposals owned by the current caller (or all users for Admins with all_users=true)."""
+    stmt = select(Proposal)
+    if not (caller.is_admin and all_users):
+        stmt = stmt.where(Proposal.owner_id == caller.owner_id)
+    res = await db.execute(stmt.order_by(desc(Proposal.created_at)).limit(50))
     rows = res.scalars().all()
     return [
         ProposalSummaryDTO(
@@ -46,27 +55,59 @@ async def list_proposals(db: AsyncSession = Depends(get_db)) -> list[ProposalSum
 
 @router.get("/{proposal_id}", response_model=ProposalReport)
 async def get_proposal(
-    proposal_id: str, db: AsyncSession = Depends(get_db)
+    proposal_id: str,
+    caller: CallerContext = Depends(get_caller_context),
+    db: AsyncSession = Depends(get_db),
 ) -> ProposalReport:
-    """Return the complete ProposalReport JSON for a given proposal ID."""
-    res = await db.execute(select(Proposal).where(Proposal.id == proposal_id))
+    """Return the complete ProposalReport JSON for an owned proposal ID."""
+    safe_id = validate_resource_id(proposal_id, "proposal_id")
+    res = await db.execute(select(Proposal).where(Proposal.id == safe_id))
     row = res.scalar_one_or_none()
     if row is None:
-        raise HTTPException(status_code=404, detail=f"Proposal '{proposal_id}' not found.")
+        raise HTTPException(status_code=404, detail=f"Proposal '{safe_id}' not found.")
+    assert_owner_or_admin(row.owner_id, caller, "proposal", row.id)
     return ProposalReport(**row.report_json)
+
+
+@router.delete("/{proposal_id}")
+async def delete_proposal(
+    proposal_id: str,
+    caller: CallerContext = Depends(get_caller_context),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, str]:
+    """Delete a persisted proposal (Owner or Admin only)."""
+    safe_id = validate_resource_id(proposal_id, "proposal_id")
+    res = await db.execute(select(Proposal).where(Proposal.id == safe_id))
+    row = res.scalar_one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"Proposal '{safe_id}' not found.")
+    assert_owner_or_admin(row.owner_id, caller, "proposal", row.id)
+
+    await db.delete(row)
+    await db.commit()
+    record_audit_event(
+        action="proposal_deleted",
+        actor=caller.actor_label,
+        outcome="allowed",
+        resource=f"proposal:{safe_id}",
+    )
+    return {"status": "deleted", "proposal_id": safe_id}
 
 
 @router.post("/{proposal_id}/sensitivity", response_model=SensitivityResponse)
 async def recalculate_sensitivity(
     proposal_id: str,
     payload: SensitivityRequest,
+    caller: CallerContext = Depends(get_caller_context),
     db: AsyncSession = Depends(get_db),
 ) -> SensitivityResponse:
-    """Re-run deterministic What-If sensitivity math via MCP tools for interactive UI sliders."""
-    res = await db.execute(select(Proposal).where(Proposal.id == proposal_id))
+    """Re-run deterministic What-If sensitivity math via MCP tools for an owned proposal."""
+    safe_id = validate_resource_id(proposal_id, "proposal_id")
+    res = await db.execute(select(Proposal).where(Proposal.id == safe_id))
     row = res.scalar_one_or_none()
     if row is None:
-        raise HTTPException(status_code=404, detail=f"Proposal '{proposal_id}' not found.")
+        raise HTTPException(status_code=404, detail=f"Proposal '{safe_id}' not found.")
+    assert_owner_or_admin(row.owner_id, caller, "proposal", row.id)
 
     report = ProposalReport(**row.report_json)
     opt_key = payload.option_key or report.recommended_option_key
@@ -91,7 +132,7 @@ async def recalculate_sensitivity(
     )
 
     return SensitivityResponse(
-        proposal_id=proposal_id,
+        proposal_id=safe_id,
         option_key=option.option_key,
         custom_scenario=SensitivityScenario(**result["custom_scenario"]),
         standard_scenarios=[SensitivityScenario(**s) for s in result["scenarios"]],

@@ -18,6 +18,7 @@ from app.api.routes_health import router as health_router
 from app.api.routes_proposals import router as proposals_router
 from app.config import get_settings
 from app.db.seed import seed_database
+from app.security import SecurityMiddleware
 
 settings = get_settings()
 logging.basicConfig(
@@ -54,12 +55,21 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(SecurityMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "X-Client-Session-Key",
+        "X-LLM-Provider",
+        "X-LLM-Model",
+        "X-LLM-Api-Key",
+        "X-Request-ID",
+    ],
 )
 
 
