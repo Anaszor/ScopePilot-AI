@@ -21,24 +21,28 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
     <aside
       class="flex flex-col h-full bg-[var(--sp-surface)] lg:border-r border-[var(--sp-border)] min-h-0"
     >
-      <!-- Top Bar -->
+      <!-- Minimal Top Bar -->
       <div
-        class="px-4 py-3 border-b border-[var(--sp-border)] flex items-center justify-between gap-2 shrink-0"
+        class="h-11 px-4 border-b border-[var(--sp-border)] flex items-center justify-between gap-2 shrink-0"
       >
-        <div class="min-w-0">
-          <div class="flex items-center gap-2">
-            <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-            <h2 class="text-[11px] font-bold uppercase tracking-[0.09em] text-[var(--sp-text)]">
-              Advisory Session
-            </h2>
-          </div>
-          <p class="text-[11px] text-[var(--sp-text-muted)] truncate mt-0.5">
-            @if (api.activeProposal()) {
-              Ask follow-ups or adjust scope &amp; budget assumptions live.
-            } @else {
-              Multi-turn discovery with deterministic financial modeling.
-            }
-          </p>
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--sp-text-muted)]">
+            Conversation
+          </span>
+          @if (api.sessions().length > 0) {
+            <span class="text-[var(--sp-border-strong)]">/</span>
+            <select
+              aria-label="Recent advisory sessions"
+              class="max-w-[165px] truncate bg-transparent border-0 text-[11px] font-medium text-[var(--sp-text)] focus:outline-none cursor-pointer"
+              [value]="api.sessionId() ?? ''"
+              (change)="onSessionSelect($event)"
+            >
+              <option value="">Recent ({{ api.sessions().length }})</option>
+              @for (sess of api.sessions(); track sess.id) {
+                <option [value]="sess.id">{{ sess.title }}</option>
+              }
+            </select>
+          }
         </div>
 
         <div class="flex items-center gap-1.5 shrink-0">
@@ -46,7 +50,7 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
             <button
               id="generate-proposal-now-btn"
               type="button"
-              class="sp-btn-accent px-2.5 sm:px-3 py-1.5 text-[11px]"
+              class="sp-btn-accent px-2.5 py-1 text-[11px]"
               [disabled]="api.isStreaming()"
               (click)="generateNow()"
             >
@@ -56,7 +60,7 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
             <button
               id="regenerate-proposal-btn"
               type="button"
-              class="sp-btn-secondary px-2.5 py-1.5 text-[11px]"
+              class="sp-btn-secondary px-2.5 py-1 text-[11px]"
               [disabled]="api.isStreaming()"
               (click)="generateNow()"
             >
@@ -66,86 +70,45 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
         </div>
       </div>
 
-      <!-- Recent Sessions Switcher (visible when sessions exist) -->
-      @if (api.sessions().length > 0) {
-        <div class="px-4 py-2 border-b border-[var(--sp-border)] bg-[var(--sp-surface-2)]/60 shrink-0">
-          <select
-            aria-label="Recent advisory sessions"
-            class="sp-input w-full px-2.5 py-1.5 text-[11px] font-medium"
-            [value]="api.sessionId() ?? ''"
-            (change)="onSessionSelect($event)"
-          >
-            <option value="">Recent Sessions ({{ api.sessions().length }})</option>
-            @for (sess of api.sessions(); track sess.id) {
-              <option [value]="sess.id">{{ sess.title }}</option>
-            }
-          </select>
-        </div>
-      }
-
       <!-- Messages scroll container -->
       <div
         #messagesContainer
-        class="flex-1 overflow-y-auto px-4 py-5 space-y-4 min-h-0"
+        class="flex-1 overflow-y-auto px-5 py-6 space-y-5 min-h-0"
       >
         @if (api.messages().length === 0) {
-          <div class="space-y-5">
-            <!-- Clean Editorial Welcome -->
-            <div class="space-y-1.5 pt-1">
-              <h3 class="font-serif text-2xl leading-snug text-[var(--sp-text)]">
+          <div class="h-full flex flex-col justify-center max-w-md mx-auto space-y-7 py-4">
+            <div class="space-y-2">
+              <h3 class="text-[17px] font-semibold tracking-[-0.02em] text-[var(--sp-text)]">
                 What are we scoping today?
               </h3>
               <p class="text-xs text-[var(--sp-text-muted)] leading-relaxed">
-                Describe an idea, ask an architecture question, or pick a starter brief below.
-                ScopePilot clarifies gaps before modeling CapEx, ROI, and 5-pillar feasibility.
+                Describe your project idea, target users, or constraints below—or start from a template.
               </p>
             </div>
 
-            <!-- Subtle Live AI Connect Strip (Only when Built-In mode) -->
-            @if (!api.isLiveAiActive()) {
-              <div
-                class="rounded-xl border border-[var(--sp-border-strong)] bg-[var(--sp-surface-2)] px-3.5 py-2.5 flex items-center justify-between gap-3"
-              >
-                <div class="text-[11px] text-[var(--sp-text-2)] leading-snug">
-                  <span class="font-semibold text-[var(--sp-text)]">Bring your own LLM key</span>
-                  <span class="text-[var(--sp-text-muted)]"> — Gemini, OpenAI, or Claude</span>
-                </div>
-                <button
-                  type="button"
-                  class="shrink-0 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
-                  (click)="api.showAiModal.set(true)"
-                >
-                  Connect →
-                </button>
+            <!-- Unslopped Clean Prompt List (Hairline Rows, Zero Card Clutter) -->
+            <div class="space-y-1.5">
+              <div class="text-[10px] font-semibold uppercase tracking-[0.09em] text-[var(--sp-text-muted)] px-1">
+                Examples
               </div>
-            }
-
-            <!-- Sleek Starter Briefs List -->
-            <div class="space-y-2">
-              <div class="sp-kpi-label">Starter Briefs</div>
-              <div class="space-y-2">
+              <div class="divide-y divide-[var(--sp-border)] border-y border-[var(--sp-border)]">
                 @for (starter of starterPrompts; track starter.label) {
                   <button
                     type="button"
-                    class="group w-full text-left rounded-xl border border-[var(--sp-border)] bg-[var(--sp-surface-2)]/70 hover:bg-[var(--sp-surface-hover)] hover:border-[var(--sp-border-strong)] px-3.5 py-3 transition flex items-start justify-between gap-3"
+                    class="group w-full text-left py-3 px-2 -mx-2 rounded-lg hover:bg-[var(--sp-surface-2)] transition flex items-center justify-between gap-3"
                     [disabled]="api.isStreaming()"
                     (click)="sendStarter(starter.prompt)"
                   >
-                    <div class="min-w-0 space-y-1">
-                      <div class="flex items-center gap-2">
-                        <span class="text-[10px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                          {{ starter.tag }}
-                        </span>
-                        <span class="text-xs font-semibold text-[var(--sp-text)] truncate">
-                          {{ starter.label }}
-                        </span>
+                    <div class="min-w-0">
+                      <div class="text-[12.5px] font-medium text-[var(--sp-text)] truncate">
+                        {{ starter.label }}
                       </div>
-                      <p class="text-[11px] text-[var(--sp-text-muted)] line-clamp-2 leading-relaxed">
-                        {{ starter.prompt }}
-                      </p>
+                      <div class="text-[11px] text-[var(--sp-text-muted)] truncate mt-0.5">
+                        {{ starter.meta }}
+                      </div>
                     </div>
                     <span
-                      class="text-xs text-[var(--sp-text-muted)] group-hover:text-emerald-500 group-hover:translate-x-0.5 transition shrink-0 mt-0.5"
+                      class="text-xs text-[var(--sp-text-muted)] opacity-60 group-hover:opacity-100 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 group-hover:translate-x-0.5 transition shrink-0"
                       aria-hidden="true"
                     >
                       →
@@ -158,102 +121,95 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
         }
 
         @for (msg of api.messages(); track msg.id) {
-          <div
-            class="flex flex-col"
-            [ngClass]="msg.role === 'user' ? 'items-end' : 'items-start'"
-          >
-            @if (msg.role === 'assistant') {
-              <div class="flex items-center gap-1.5 mb-1">
-                <span class="h-4 w-4 rounded-md bg-emerald-600/15 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-[9px] font-bold flex items-center justify-center">
-                  SP
-                </span>
-                <span class="text-[10px] font-semibold uppercase tracking-wider text-[var(--sp-text-muted)]">
-                  ScopePilot Principal
+          @if (msg.role === 'user') {
+            <div class="flex justify-end">
+              <div
+                class="max-w-[88%] rounded-2xl rounded-br-sm bg-ink-900 dark:bg-emerald-600 text-white px-4 py-2.5 text-[13px] sm:text-xs leading-relaxed shadow-xs"
+              >
+                <div
+                  class="space-y-1.5 break-words"
+                  [innerHTML]="formatRichMarkdown(msg.content)"
+                ></div>
+              </div>
+            </div>
+          } @else {
+            <div class="space-y-1.5">
+              <div class="flex items-center gap-1.5">
+                <span class="h-1.5 w-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400"></span>
+                <span class="text-[10.5px] font-semibold text-[var(--sp-text-muted)]">
+                  ScopePilot
                 </span>
               </div>
-            }
 
-            <div
-              class="max-w-[92%] sm:max-w-[90%] rounded-2xl px-3.5 py-2.5 text-[13px] sm:text-xs leading-relaxed"
-              [ngClass]="
-                msg.role === 'user'
-                  ? 'bg-emerald-600 text-white rounded-br-sm shadow-sm'
-                  : 'bg-[var(--sp-surface-2)] border border-[var(--sp-border)] text-[var(--sp-text)] rounded-bl-sm'
-              "
-            >
               <div
-                class="space-y-1.5 break-words"
+                class="text-[13px] sm:text-[12.5px] leading-relaxed text-[var(--sp-text)] space-y-1.5 break-words pl-3 border-l-2 border-[var(--sp-border)]"
                 [innerHTML]="formatRichMarkdown(msg.content)"
               ></div>
-            </div>
 
-            <!-- Interactive Clarifying Questions + Clickable Quick-Reply Chips -->
-            @if (msg.clarifying_questions && msg.clarifying_questions.length > 0) {
-              <div class="w-full mt-3 space-y-2.5">
-                @for (q of msg.clarifying_questions; track q.id) {
-                  <div
-                    class="rounded-xl border border-[var(--sp-border)] bg-[var(--sp-surface-2)]/70 p-3.5"
-                  >
-                    <span
-                      class="text-[10px] font-bold uppercase tracking-[0.08em] text-emerald-600 dark:text-emerald-400"
+              <!-- Interactive Clarifying Questions + Clickable Quick-Reply Chips -->
+              @if (msg.clarifying_questions && msg.clarifying_questions.length > 0) {
+                <div class="w-full pt-2 space-y-2.5">
+                  @for (q of msg.clarifying_questions; track q.id) {
+                    <div
+                      class="rounded-xl border border-[var(--sp-border)] bg-[var(--sp-surface-2)]/55 p-3.5"
                     >
-                      {{ formatDimension(q.dimension) }}
-                    </span>
-                    <p class="text-xs font-semibold text-[var(--sp-text)] mt-0.5">
-                      {{ q.question }}
-                    </p>
-                    <p class="text-[11px] text-[var(--sp-text-muted)] mt-0.5 mb-2.5 leading-snug">
-                      {{ q.why_it_matters }}
-                    </p>
-                    <div class="flex flex-wrap gap-1.5">
-                      @for (chip of q.quick_replies; track chip) {
-                        <button
-                          type="button"
-                          class="rounded-full border px-3 py-1 text-[11px] font-medium transition active:scale-[0.98]"
-                          [ngClass]="
-                            isChipSelected(q.id, chip)
-                              ? 'border-emerald-500 bg-emerald-600 text-white shadow-sm'
-                              : 'border-[var(--sp-border-strong)] bg-[var(--sp-surface)] text-[var(--sp-text-2)] hover:border-emerald-500/60 hover:text-[var(--sp-text)]'
-                          "
-                          (click)="toggleChip(q.id, q.dimension, chip)"
-                        >
-                          {{ chip }}
-                        </button>
-                      }
+                      <span
+                        class="text-[10px] font-semibold uppercase tracking-[0.08em] text-emerald-700 dark:text-emerald-400"
+                      >
+                        {{ formatDimension(q.dimension) }}
+                      </span>
+                      <p class="text-xs font-semibold text-[var(--sp-text)] mt-0.5">
+                        {{ q.question }}
+                      </p>
+                      <p class="text-[11px] text-[var(--sp-text-muted)] mt-0.5 mb-2.5 leading-snug">
+                        {{ q.why_it_matters }}
+                      </p>
+                      <div class="flex flex-wrap gap-1.5">
+                        @for (chip of q.quick_replies; track chip) {
+                          <button
+                            type="button"
+                            class="rounded-full border px-3 py-1 text-[11px] font-medium transition active:scale-[0.98]"
+                            [ngClass]="
+                              isChipSelected(q.id, chip)
+                                ? 'border-emerald-600 bg-emerald-600 text-white'
+                                : 'border-[var(--sp-border-strong)] bg-[var(--sp-surface)] text-[var(--sp-text-2)] hover:border-emerald-600/60 hover:text-[var(--sp-text)]'
+                            "
+                            (click)="toggleChip(q.id, q.dimension, chip)"
+                          >
+                            {{ chip }}
+                          </button>
+                        }
+                      </div>
                     </div>
-                  </div>
-                }
+                  }
 
-                @if (selectedChipCount() > 0) {
-                  <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <span class="text-[11px] text-[var(--sp-text-muted)]">
-                      {{ selectedChipCount() }} selection(s) ready
-                    </span>
-                    <button
-                      id="submit-quick-replies-btn"
-                      type="button"
-                      class="sp-btn-accent w-full sm:w-auto"
-                      [disabled]="api.isStreaming()"
-                      (click)="submitSelectedChips()"
-                    >
-                      Submit Answers &amp; Build Proposal
-                    </button>
-                  </div>
-                }
-              </div>
-            }
-          </div>
+                  @if (selectedChipCount() > 0) {
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <span class="text-[11px] text-[var(--sp-text-muted)]">
+                        {{ selectedChipCount() }} selected
+                      </span>
+                      <button
+                        id="submit-quick-replies-btn"
+                        type="button"
+                        class="sp-btn-accent w-full sm:w-auto"
+                        [disabled]="api.isStreaming()"
+                        (click)="submitSelectedChips()"
+                      >
+                        Submit Answers &amp; Build Proposal
+                      </button>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          }
         }
 
         <!-- Live Streaming Thinking Indicator -->
         @if (api.isStreaming()) {
-          <div class="flex items-start">
-            <div
-              class="inline-flex items-center gap-2 rounded-2xl rounded-bl-sm border border-[var(--sp-border)] bg-[var(--sp-surface-2)] px-3.5 py-2.5 text-xs text-[var(--sp-text-2)]"
-            >
-              <span class="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              <span>{{ latestAgentStatus() }}</span>
-            </div>
+          <div class="flex items-center gap-2 text-xs text-[var(--sp-text-muted)] py-1">
+            <span class="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span>{{ latestAgentStatus() }}</span>
           </div>
         }
 
@@ -283,12 +239,12 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
       <!-- Post-Proposal Quick Follow-Up Suggestions -->
       @if (api.activeProposal() && !api.isStreaming()) {
         <div
-          class="px-4 py-2 border-t border-[var(--sp-border)] bg-[var(--sp-surface-2)]/50 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0"
+          class="px-4 py-2 border-t border-[var(--sp-border)] flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0"
         >
           @for (prompt of followupChips; track prompt) {
             <button
               type="button"
-              class="shrink-0 rounded-full border border-[var(--sp-border-strong)] bg-[var(--sp-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--sp-text-2)] hover:border-emerald-500/60 hover:text-[var(--sp-text)] transition"
+              class="shrink-0 rounded-full border border-[var(--sp-border-strong)] bg-[var(--sp-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--sp-text-2)] hover:border-emerald-600/60 hover:text-[var(--sp-text)] transition"
               (click)="sendStarter(prompt)"
             >
               {{ prompt }}
@@ -300,13 +256,13 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
       <!-- Collapsible Live SSE Agent Trace -->
       <sp-agent-trace />
 
-      <!-- Unified Floating-Frame Composer -->
+      <!-- Clean Elevated Composer (No Muddy Double-Box) -->
       <form
-        class="p-3.5 border-t border-[var(--sp-border)] bg-[var(--sp-surface)] shrink-0"
+        class="px-4 pb-4 pt-2 bg-[var(--sp-surface)] shrink-0"
         (ngSubmit)="onSubmit()"
       >
         <div
-          class="rounded-2xl border border-[var(--sp-border-strong)] bg-[var(--sp-surface-2)] focus-within:border-emerald-500/80 transition p-2.5 space-y-2"
+          class="rounded-2xl border border-[var(--sp-border-strong)] bg-[var(--sp-surface)] shadow-[0_2px_10px_-4px_rgba(15,23,42,0.08)] focus-within:border-emerald-600 focus-within:shadow-[0_0_0_3px_rgba(4,120,87,0.08)] transition px-3.5 pt-2.5 pb-2 space-y-2"
         >
           <textarea
             id="chat-input"
@@ -314,40 +270,41 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
             rows="2"
             [(ngModel)]="draftMessage"
             (keydown.enter)="onEnterKey($event)"
-            placeholder="Describe your project, ask a question, or request budget changes..."
-            class="w-full resize-none bg-transparent border-0 px-1.5 py-0.5 text-sm sm:text-xs text-[var(--sp-text)] placeholder:text-[var(--sp-text-muted)] focus:outline-none focus:ring-0"
+            placeholder="Describe your project or ask a question..."
+            class="w-full resize-none bg-transparent border-0 p-0 text-sm sm:text-[12.5px] text-[var(--sp-text)] placeholder:text-[var(--sp-text-muted)] focus:outline-none focus:ring-0"
             [disabled]="api.isStreaming()"
           ></textarea>
 
-          <div class="flex items-center justify-between gap-2 pt-1 border-t border-[var(--sp-border)]">
-            <div class="flex items-center gap-2">
-              <select
-                id="region-select"
-                name="region"
-                aria-label="Rate card region"
-                [(ngModel)]="selectedRegion"
-                class="rounded-lg border border-[var(--sp-border)] bg-[var(--sp-surface)] px-2 py-1 text-[11px] font-medium text-[var(--sp-text-2)] focus:border-emerald-500 focus:outline-none cursor-pointer"
-              >
-                <option value="">Region: Auto</option>
-                <option value="MENA">MENA</option>
-                <option value="North America">North America</option>
-                <option value="Western Europe">Western Europe</option>
-                <option value="APAC">APAC</option>
-                <option value="LATAM">LATAM</option>
-              </select>
-              <span class="text-[10px] text-[var(--sp-text-muted)] hidden xl:inline">
-                Enter to send
-              </span>
-            </div>
+          <div class="flex items-center justify-between gap-2">
+            <select
+              id="region-select"
+              name="region"
+              aria-label="Rate card region"
+              [(ngModel)]="selectedRegion"
+              class="rounded-lg border border-transparent hover:border-[var(--sp-border)] bg-[var(--sp-surface-2)] px-2 py-1 text-[11px] font-medium text-[var(--sp-text-2)] focus:border-emerald-600 focus:outline-none cursor-pointer"
+            >
+              <option value="">Region: Auto</option>
+              <option value="MENA">MENA</option>
+              <option value="North America">North America</option>
+              <option value="Western Europe">Western Europe</option>
+              <option value="APAC">APAC</option>
+              <option value="LATAM">LATAM</option>
+            </select>
 
             <button
               id="send-message-btn"
               type="submit"
-              class="sp-btn-accent rounded-xl px-3.5 py-1.5 text-xs"
+              aria-label="Send message"
+              class="h-8 px-3 rounded-xl inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition active:scale-[0.98]"
+              [ngClass]="
+                !api.isStreaming() && draftMessage.trim()
+                  ? 'bg-ink-900 dark:bg-emerald-600 text-white hover:opacity-90'
+                  : 'bg-[var(--sp-surface-2)] text-[var(--sp-text-muted)] cursor-not-allowed'
+              "
               [disabled]="api.isStreaming() || !draftMessage.trim()"
             >
               @if (api.isStreaming()) {
-                <span>Working...</span>
+                <span>...</span>
               } @else {
                 <span>Send</span>
                 <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
@@ -386,20 +343,20 @@ export class ChatPaneComponent {
 
   readonly starterPrompts = [
     {
-      tag: 'Logistics',
       label: 'Warehouse & Order Management',
+      meta: 'Logistics · Multi-site inventory, orders & ERP sync',
       prompt:
         "I want a system to manage my company's warehouses and orders, not sure where to start.",
     },
     {
-      tag: 'HealthTech',
       label: 'Multi-Clinic Telemedicine Platform',
+      meta: 'HealthTech · HIPAA booking, EHR & Stripe payments',
       prompt:
         'We need a HIPAA-compliant telemedicine & patient booking platform for 8 clinics (400 staff, 12,000 patients) in North America, web + mobile app, EHR & Stripe payment integration, balanced budget $220k.',
     },
     {
-      tag: 'FinTech',
       label: 'Regulated Digital Wallet (MENA)',
+      meta: 'FinTech · QR settlement, PDPL & PCI-DSS compliance',
       prompt:
         'Scoping a cross-border digital wallet and merchant QR settlement platform for 5,000+ users in MENA with PDPL & PCI-DSS compliance, ERP accounting sync, web + mobile app.',
     },
@@ -518,7 +475,7 @@ export class ChatPaneComponent {
       const formatted = line
         .replace(/\*\*(.+?)\*\*/g, '<strong class="font-semibold">$1</strong>')
         .replace(/\*(.+?)\*/g, '<em>$1</em>')
-        .replace(/`([^`]+)`/g, '<code class="px-1 py-0.5 rounded bg-black/15 font-mono text-[11px]">$1</code>');
+        .replace(/`([^`]+)`/g, '<code class="px-1 py-0.5 rounded bg-black/10 font-mono text-[11px]">$1</code>');
 
       if (line.startsWith('- ') || line.startsWith('• ')) {
         if (!inList) {

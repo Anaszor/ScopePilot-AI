@@ -18,7 +18,7 @@ export const CURRENCIES: Record<CurrencyCode, CurrencySpec> = {
   EUR: { code: 'EUR', symbol: '€', rate: 0.92, label: 'EUR (€)' },
 };
 
-const THEME_STORAGE_KEY = 'scopepilot_theme_v1';
+const THEME_STORAGE_KEY = 'scopepilot_theme_v2';
 const CURRENCY_STORAGE_KEY = 'scopepilot_currency_v1';
 
 @Injectable({ providedIn: 'root' })
@@ -39,16 +39,10 @@ export class ThemeService {
       if (saved === 'dark' || saved === 'light') {
         return saved;
       }
-      if (
-        typeof window !== 'undefined' &&
-        window.matchMedia?.('(prefers-color-scheme: dark)').matches
-      ) {
-        return 'dark';
-      }
     } catch {
-      // Fallback to light
+      // Fallback to light primary theme
     }
-    return 'dark';
+    return 'light';
   }
 
   private loadInitialCurrency(): CurrencyCode {

@@ -24,12 +24,12 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
   imports: [CommonModule, FormsModule],
   template: `
     <header
-      class="h-14 shrink-0 border-b border-[var(--sp-border)] bg-[var(--sp-surface)]/95 backdrop-blur-md px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2 z-20"
+      class="h-14 shrink-0 border-b border-[var(--sp-border)] bg-[var(--sp-surface)]/95 backdrop-blur-md px-3 sm:px-4 lg:px-5 flex items-center justify-between gap-2 z-20 overflow-hidden"
     >
       <!-- Brand Identity -->
-      <div class="flex items-center gap-2.5 min-w-0">
+      <div class="flex items-center gap-2 min-w-0 shrink">
         <div
-          class="h-8 w-8 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-700 text-white flex items-center justify-center shrink-0 shadow-[0_2px_8px_rgba(16,185,129,0.28)]"
+          class="h-8 w-8 rounded-xl bg-gradient-to-br from-emerald-600 to-emerald-700 text-white flex items-center justify-center shrink-0 shadow-[0_2px_8px_rgba(4,120,87,0.22)]"
           aria-hidden="true"
         >
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -37,24 +37,24 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
             <polygon points="15.5,8.5 13.4,13.4 8.5,15.5 10.6,10.6" fill="currentColor" stroke="none" />
           </svg>
         </div>
-        <div class="min-w-0 flex items-center gap-2.5">
-          <h1 class="text-[15px] font-bold tracking-[-0.02em] text-[var(--sp-text)] truncate">
+        <div class="min-w-0 flex items-center gap-2">
+          <h1 class="text-[14.5px] font-bold tracking-[-0.02em] text-[var(--sp-text)] truncate">
             ScopePilot<span class="text-emerald-600 dark:text-emerald-400 font-semibold ml-1">AI</span>
           </h1>
-          <span class="hidden xl:inline-block h-3.5 w-px bg-[var(--sp-border-strong)]"></span>
-          <span class="hidden xl:inline-block text-[11px] font-medium text-[var(--sp-text-muted)] tracking-wide">
+          <span class="hidden 2xl:inline-block h-3.5 w-px bg-[var(--sp-border-strong)]"></span>
+          <span class="hidden 2xl:inline-block text-[11px] font-medium text-[var(--sp-text-muted)] tracking-wide truncate">
             Executive Advisory &amp; Feasibility Studio
           </span>
         </div>
       </div>
 
       <!-- Utility & Action Controls -->
-      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <div class="flex items-center gap-1.5 shrink-0">
         <!-- Currency Switcher -->
         <select
           id="currency-select"
           aria-label="Display currency"
-          class="hidden sm:block rounded-lg border border-[var(--sp-border-strong)] bg-[var(--sp-surface-2)] px-2 py-1.5 text-[11px] font-semibold text-[var(--sp-text-2)] focus:border-emerald-500 focus:outline-none cursor-pointer"
+          class="hidden sm:block rounded-lg border border-[var(--sp-border-strong)] bg-[var(--sp-surface-2)] px-2 py-1.5 text-[11px] font-semibold text-[var(--sp-text-2)] focus:border-emerald-600 focus:outline-none cursor-pointer"
           [ngModel]="theme.currency()"
           (ngModelChange)="onCurrencyChange($event)"
         >
@@ -63,12 +63,12 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
           }
         </select>
 
-        <!-- Dark / Light Theme Toggle -->
+        <!-- Light (Primary) / Dark (Sub-Theme) Toggle -->
         <button
           id="theme-toggle-btn"
           type="button"
           class="h-8 w-8 rounded-lg border border-[var(--sp-border-strong)] bg-[var(--sp-surface-2)] hover:bg-[var(--sp-surface-hover)] text-[var(--sp-text-2)] hover:text-[var(--sp-text)] flex items-center justify-center transition"
-          [title]="theme.isDark() ? 'Switch to Alabaster Light Theme' : 'Switch to Obsidian Dark Theme'"
+          [title]="theme.isDark() ? 'Switch to Light Theme' : 'Switch to Dark Theme'"
           [attr.aria-label]="theme.isDark() ? 'Switch to light theme' : 'Switch to dark theme'"
           (click)="toggleTheme()"
         >
@@ -100,7 +100,7 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
             class="h-1.5 w-1.5 rounded-full shrink-0"
             [ngClass]="api.isLiveAiActive() ? 'bg-emerald-500' : 'bg-amber-500'"
           ></span>
-          <span class="max-w-[92px] sm:max-w-[155px] truncate">
+          <span class="max-w-[84px] sm:max-w-[130px] truncate">
             {{ api.activeModelLabel() }}
           </span>
         </button>
@@ -139,8 +139,8 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
           <button
             id="google-signin-btn"
             type="button"
-            class="sp-btn-primary px-3 py-1.5 text-[11px]"
-            (click)="firebase.signInWithGoogle()"
+            class="sp-btn-primary px-2.5 py-1.5 text-[11px] whitespace-nowrap"
+            (click)="firebase.openLoginPage()"
           >
             Sign in
           </button>
@@ -149,7 +149,7 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
         <button
           id="new-session-btn"
           type="button"
-          class="sp-btn-secondary px-2.5 py-1.5 text-[11px]"
+          class="sp-btn-secondary px-2.5 py-1.5 text-[11px] whitespace-nowrap"
           [disabled]="api.isStreaming()"
           (click)="api.startNewSession()"
         >

@@ -103,11 +103,16 @@ export class FirebaseService {
   readonly user = signal<User | null>(null);
   readonly role = signal<RbacRole>('client');
   readonly authReady = signal<boolean>(false);
+  readonly signingIn = signal<boolean>(false);
+  readonly guestMode = signal<boolean>(false);
   readonly authError = signal<string | null>(null);
   readonly needsExternalBrowser = signal<boolean>(false);
   readonly savedProposals = signal<SavedCloudProposal[]>([]);
 
   readonly isAuthenticated = computed(() => this.user() !== null);
+  readonly showLoginPage = computed(
+    () => this.authReady() && !this.isAuthenticated() && !this.guestMode(),
+  );
   readonly isAdmin = computed(() => this.role() === 'admin');
   readonly isConsultantOrAdmin = computed(
     () => this.role() === 'admin' || this.role() === 'consultant',
@@ -128,6 +133,7 @@ export class FirebaseService {
         return;
       }
 
+      this.guestMode.set(false);
       const isBootstrapAdmin =
         Boolean(firebaseUser.emailVerified) &&
         firebaseUser.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL;
@@ -136,6 +142,16 @@ export class FirebaseService {
       void this.ensureUserProfile(firebaseUser, isBootstrapAdmin);
       this.subscribeToUserProposals(firebaseUser.uid);
     });
+  }
+
+  enterGuestMode(): void {
+    this.authError.set(null);
+    this.guestMode.set(true);
+  }
+
+  openLoginPage(): void {
+    this.authError.set(null);
+    this.guestMode.set(false);
   }
 
   getStandaloneUrl(): string {
@@ -149,6 +165,7 @@ export class FirebaseService {
   async signInWithGoogle(): Promise<User | null> {
     this.authError.set(null);
     this.needsExternalBrowser.set(false);
+    this.signingIn.set(true);
 
     // Firebase Auth authorizes localhost rather than numeric 127.0.0.1
     const standaloneUrl = new URL(window.location.href);
@@ -164,6 +181,7 @@ export class FirebaseService {
 
     try {
       const cred = await signInWithPopup(auth, new GoogleAuthProvider());
+      this.guestMode.set(false);
       return cred.user;
     } catch (err) {
       const code = (err as { code?: string })?.code ?? '';
@@ -185,10 +203,13 @@ export class FirebaseService {
         );
       }
       return null;
+    } finally {
+      this.signingIn.set(false);
     }
   }
 
   async signOutUser(): Promise<void> {
+    this.guestMode.set(false);
     await signOut(auth);
   }
 
@@ -241,7 +262,7 @@ export class FirebaseService {
             email: u.email.slice(0, 320),
             preferredRegion: 'MENA',
             preferredCurrency: 'USD',
-            preferredTheme: 'dark',
+            preferredTheme: 'light',
             updatedAt: now,
           });
         }

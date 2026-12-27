@@ -86,18 +86,18 @@ type DashboardTab = 'overview' | 'feasibility' | 'budget' | 'roadmap';
         </div>
       } @else {
         <!-- Flagship Editorial Studio Empty State -->
-        <div class="flex-1 overflow-y-auto px-5 sm:px-8 lg:px-10 py-8 sm:py-10">
-          <div class="max-w-4xl mx-auto space-y-8">
+        <div class="flex-1 overflow-y-auto px-5 sm:px-8 lg:px-10 py-6 sm:py-7">
+          <div class="max-w-4xl mx-auto space-y-6">
             <!-- Hero Header + Action -->
-            <div class="flex flex-col md:flex-row md:items-end justify-between gap-5">
-              <div class="space-y-2.5 max-w-2xl">
-                <p class="text-[11px] font-bold uppercase tracking-[0.12em] text-emerald-600 dark:text-emerald-400">
+            <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+              <div class="space-y-2 max-w-2xl">
+                <p class="text-[10.5px] font-bold uppercase tracking-[0.12em] text-emerald-700 dark:text-emerald-400">
                   Principal Advisory &amp; Feasibility Engine
                 </p>
-                <h2 class="font-serif text-3xl sm:text-4xl leading-[1.12] tracking-[-0.015em] text-[var(--sp-text)]">
+                <h2 class="font-serif text-3xl sm:text-[34px] leading-[1.1] tracking-[-0.015em] text-[var(--sp-text)]">
                   Turn vague product ideas into board-ready feasibility studies.
                 </h2>
-                <p class="text-xs sm:text-sm text-[var(--sp-text-muted)] leading-relaxed">
+                <p class="text-xs sm:text-[13px] text-[var(--sp-text-muted)] leading-relaxed">
                   Six specialized LangGraph agents pair Qdrant blueprint retrieval with deterministic
                   Python &amp; SQL MCP financial modeling—so CapEx, ROI, payback, and 5-pillar
                   scores are never hallucinated.
@@ -108,7 +108,7 @@ type DashboardTab = 'overview' | 'feasibility' | 'budget' | 'roadmap';
                 <button
                   id="launch-sample-study-btn"
                   type="button"
-                  class="sp-btn-accent px-4 py-2.5 text-xs"
+                  class="sp-btn-accent px-4 py-2 text-xs"
                   [disabled]="api.isStreaming()"
                   (click)="launchSampleStudy()"
                 >
@@ -117,7 +117,7 @@ type DashboardTab = 'overview' | 'feasibility' | 'budget' | 'roadmap';
                 </button>
                 <button
                   type="button"
-                  class="lg:hidden sp-btn-secondary px-3.5 py-2.5 text-xs"
+                  class="lg:hidden sp-btn-secondary px-3.5 py-2 text-xs"
                   (click)="api.setMobileView('chat')"
                 >
                   Open Chat
