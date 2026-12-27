@@ -1,0 +1,108 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "PII-free user profile and RBAC role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 2048 },
+        "role": { "type": "string", "enum": ["client", "consultant", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "photoURL", "role", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Private user email and workspace UI preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 320 },
+        "preferredRegion": { "type": "string", "maxLength": 64 },
+        "preferredCurrency": { "type": "string", "enum": ["USD", "JOD", "SAR", "AED", "EUR"] },
+        "preferredTheme": { "type": "string", "enum": ["light", "dark"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "preferredRegion", "preferredCurrency", "preferredTheme", "updatedAt"]
+    },
+    "SavedProposal": {
+      "title": "SavedProposal",
+      "description": "Persisted ScopePilot AI executive advisory proposal owned by a signed-in user.",
+      "type": "object",
+      "properties": {
+        "proposalId": { "type": "string", "maxLength": 64 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "projectTitle": { "type": "string", "maxLength": 200 },
+        "domain": { "type": "string", "maxLength": 64 },
+        "complexity": { "type": "string", "enum": ["Low", "Medium", "High"] },
+        "region": { "type": "string", "maxLength": 64 },
+        "verdict": { "type": "string", "enum": ["Go", "Conditional Go", "No-Go"] },
+        "overallScore": { "type": "number" },
+        "recommendedCapexUsd": { "type": "number" },
+        "roiPercent": { "type": "number" },
+        "reportJson": { "type": "string", "maxLength": 200000 },
+        "isShared": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "proposalId",
+        "ownerId",
+        "projectTitle",
+        "domain",
+        "complexity",
+        "region",
+        "verdict",
+        "overallScore",
+        "recommendedCapexUsd",
+        "roiPercent",
+        "reportJson",
+        "isShared",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceDefaults": {
+      "title": "WorkspaceDefaults",
+      "description": "Admin-managed global defaults for region, currency, and contingency.",
+      "type": "object",
+      "properties": {
+        "defaultRegion": { "type": "string", "maxLength": 64 },
+        "defaultCurrency": { "type": "string", "enum": ["USD", "JOD", "SAR", "AED", "EUR"] },
+        "defaultContingencyPercent": { "type": "number" },
+        "defaultStrategy": { "type": "string", "enum": ["Build", "Buy", "Hybrid"] },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "defaultRegion",
+        "defaultCurrency",
+        "defaultContingencyPercent",
+        "defaultStrategy",
+        "updatedBy",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "PII-free user profile and RBAC role"
+    },
+    "/users_private/{userId}": {
+      "schema": "UserPrivate",
+      "description": "Owner-only private user email and UI preferences"
+    },
+    "/proposals/{proposalId}": {
+      "schema": "SavedProposal",
+      "description": "Persisted executive advisory proposals with owner/shared RBAC"
+    },
+    "/workspace_defaults/{docId}": {
+      "schema": "WorkspaceDefaults",
+      "description": "Admin-managed global workspace defaults"
+    }
+  }
+}

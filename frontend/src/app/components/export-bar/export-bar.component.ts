@@ -1,7 +1,8 @@
 import { CommonModule } from '@angular/common';
-import { Component, Input, inject } from '@angular/core';
+import { Component, Input, inject, signal } from '@angular/core';
 
 import { ApiService } from '../../services/api.service';
+import { FirebaseService } from '../../services/firebase.service';
 
 @Component({
   selector: 'sp-export-bar',
@@ -9,6 +10,21 @@ import { ApiService } from '../../services/api.service';
   imports: [CommonModule],
   template: `
     <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+      <button
+        id="save-cloud-btn"
+        type="button"
+        class="sp-btn-accent px-2.5 sm:px-3.5 py-1.5"
+        [disabled]="saving()"
+        (click)="saveToCloud()"
+      >
+        @if (saving()) {
+          Saving...
+        } @else if (savedOk()) {
+          ✓ Saved
+        } @else {
+          Save <span class="hidden sm:inline">to Cloud</span>
+        }
+      </button>
       <a
         id="export-pdf-link"
         [href]="api.getExportUrl(proposalId, 'pdf')"
@@ -41,5 +57,28 @@ import { ApiService } from '../../services/api.service';
 })
 export class ExportBarComponent {
   readonly api = inject(ApiService);
+  private readonly firebase = inject(FirebaseService);
+
   @Input({ required: true }) proposalId!: string;
+
+  readonly saving = signal<boolean>(false);
+  readonly savedOk = signal<boolean>(false);
+
+  async saveToCloud(): Promise<void> {
+    const proposal = this.api.activeProposal();
+    if (!proposal) {
+      return;
+    }
+    this.saving.set(true);
+    this.savedOk.set(false);
+    try {
+      const ok = await this.firebase.saveProposalToCloud(proposal, false);
+      if (ok) {
+        this.savedOk.set(true);
+        setTimeout(() => this.savedOk.set(false), 3000);
+      }
+    } finally {
+      this.saving.set(false);
+    }
+  }
 }

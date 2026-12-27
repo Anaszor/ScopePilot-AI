@@ -160,3 +160,33 @@ async def test_greeting_chat_and_llm_test_validation() -> None:
             json={"provider": "gemini", "model": "gemini-2.0-flash", "api_key": ""},
         )
         assert r_bad.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_rbac_guards_and_workspace_defaults() -> None:
+    await seed_database()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        me_res = await client.get("/api/me")
+        assert me_res.status_code == 200
+        assert me_res.json()["authenticated"] is False
+        assert me_res.json()["role"] == "client"
+
+        def_res = await client.get("/api/settings/defaults")
+        assert def_res.status_code == 200
+        assert def_res.json()["default_region"] == "MENA"
+        assert "JOD" in def_res.json()["currencies"]
+
+        # Admin-protected routes must reject unauthenticated callers with 401
+        unauth_rates = await client.get("/api/admin/rate-cards")
+        assert unauth_rates.status_code == 401
+
+        unauth_put = await client.put(
+            "/api/settings/defaults",
+            json={
+                "default_region": "MENA",
+                "default_currency": "JOD",
+                "default_contingency_percent": 15.0,
+                "default_strategy": "Hybrid",
+            },
+        )
+        assert unauth_put.status_code == 401

@@ -2,7 +2,15 @@ import { CommonModule } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
-import { ApiService, LlmProviderOption } from '../../services/api.service';
+import {
+  AdminUserItem,
+  ApiService,
+  LlmProviderOption,
+  RateCardItem,
+  WorkspaceDefaults,
+} from '../../services/api.service';
+import { FirebaseService, RbacRole } from '../../services/firebase.service';
+import { CURRENCIES, CurrencyCode, ThemeService } from '../../services/theme.service';
 
 const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> = {
   gemini: ['gemini-2.0-flash', 'gemini-2.5-flash', 'gemini-2.5-pro'],
@@ -16,11 +24,11 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
   imports: [CommonModule, FormsModule],
   template: `
     <header
-      class="h-14 shrink-0 border-b border-slate-200/90 bg-white px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2"
+      class="h-14 shrink-0 border-b border-slate-200/90 dark:border-slate-800 bg-white/95 dark:bg-[#111927]/95 backdrop-blur px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2"
     >
       <div class="flex items-center gap-2.5 min-w-0">
         <div
-          class="h-8 w-8 rounded-lg bg-ink-900 text-white flex items-center justify-center font-bold text-xs tracking-tight shrink-0"
+          class="h-8 w-8 rounded-lg bg-gradient-to-br from-brand-600 to-ink-900 text-white flex items-center justify-center font-bold text-xs tracking-tight shrink-0 shadow-sm"
           aria-hidden="true"
         >
           SP
@@ -30,23 +38,47 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
             <h1 class="text-sm font-bold tracking-[-0.02em] text-ink-900 truncate">
               ScopePilot AI
             </h1>
-            <span class="hidden md:inline-block text-[11px] font-medium text-slate-400">
+            <span class="hidden xl:inline-block text-[11px] font-medium text-slate-400">
               Advisory &amp; Feasibility Studio
             </span>
           </div>
         </div>
       </div>
 
-      <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-        <!-- Live AI Model Connection Button (visible on mobile & desktop) -->
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <!-- Currency Switcher -->
+        <select
+          id="currency-select"
+          aria-label="Display currency"
+          class="hidden sm:block rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0f1724] px-2 py-1.5 text-[11px] font-semibold text-ink-800 focus:border-brand-600 focus:outline-none"
+          [ngModel]="theme.currency()"
+          (ngModelChange)="onCurrencyChange($event)"
+        >
+          @for (c of currencyCodes; track c) {
+            <option [value]="c">{{ c }}</option>
+          }
+        </select>
+
+        <!-- Dark / Light Theme Toggle -->
+        <button
+          id="theme-toggle-btn"
+          type="button"
+          class="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#152033] px-2 py-1.5 text-xs font-semibold text-ink-800 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+          [title]="theme.isDark() ? 'Switch to Light Theme' : 'Switch to Dark Theme'"
+          (click)="toggleTheme()"
+        >
+          {{ theme.isDark() ? '☀' : '☾' }}
+        </button>
+
+        <!-- Live AI Model Connection Button -->
         <button
           id="ai-settings-btn"
           type="button"
           class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition"
           [ngClass]="
             api.isLiveAiActive()
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
-              : 'border-brand-200 bg-brand-50 text-brand-800 hover:bg-brand-100'
+              ? 'border-emerald-300/60 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+              : 'border-brand-300/60 bg-brand-600/10 text-brand-700 dark:text-blue-300'
           "
           (click)="openAiModal()"
         >
@@ -54,60 +86,102 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
             class="h-2 w-2 rounded-full shrink-0"
             [ngClass]="api.isLiveAiActive() ? 'bg-emerald-500' : 'bg-brand-600'"
           ></span>
-          <span class="max-w-[115px] sm:max-w-[180px] truncate">
+          <span class="max-w-[90px] sm:max-w-[150px] truncate">
             {{ api.activeModelLabel() }}
           </span>
         </button>
 
-        @if (api.sessions().length > 0) {
-          <select
-            id="session-history-select"
-            aria-label="Recent advisory sessions"
-            class="hidden md:block max-w-[190px] truncate rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-ink-800 focus:border-brand-600 focus:outline-none"
-            [value]="api.sessionId() ?? ''"
-            (change)="onSessionSelect($event)"
+        <!-- Admin Panel Button (Admin RBAC Only) -->
+        @if (firebase.isAdmin()) {
+          <button
+            id="admin-panel-btn"
+            type="button"
+            class="rounded-lg border border-amber-400/50 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 transition"
+            (click)="openAdminModal()"
           >
-            <option value="">Recent Sessions ({{ api.sessions().length }})</option>
-            @for (sess of api.sessions(); track sess.id) {
-              <option [value]="sess.id">{{ sess.title }}</option>
-            }
-          </select>
+            Admin
+          </button>
+        }
+
+        <!-- Firebase Auth Sign-In / RBAC Identity -->
+        @if (firebase.user(); as u) {
+          <div class="flex items-center gap-1.5">
+            <span
+              class="hidden md:inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#152033] px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-ink-800"
+              [title]="u.email || u.displayName || 'Signed in'"
+            >
+              {{ firebase.role() }}
+            </span>
+            <button
+              id="signout-btn"
+              type="button"
+              class="sp-btn-secondary px-2 py-1.5 text-[11px]"
+              (click)="firebase.signOutUser()"
+            >
+              Sign out
+            </button>
+          </div>
+        } @else {
+          <button
+            id="google-signin-btn"
+            type="button"
+            class="sp-btn-primary px-2.5 sm:px-3 py-1.5 text-[11px]"
+            (click)="firebase.signInWithGoogle()"
+          >
+            Sign in
+          </button>
         }
 
         <button
           id="new-session-btn"
           type="button"
-          class="sp-btn-secondary px-2.5 sm:px-3.5 py-1.5"
+          class="sp-btn-secondary px-2.5 py-1.5 text-[11px]"
           [disabled]="api.isStreaming()"
           (click)="api.startNewSession()"
         >
-          <span>+ New</span>
-          <span class="hidden sm:inline">Session</span>
+          + New
         </button>
       </div>
     </header>
 
+    <!-- Popup Blocked / Embedded Preview Sign-In Fallback Banner -->
+    @if (firebase.needsExternalBrowser() && !firebase.isAuthenticated()) {
+      <div
+        class="bg-amber-500/15 border-b border-amber-400/40 px-4 py-2 text-xs text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2"
+      >
+        <span>{{ firebase.authError() || 'Google Sign-In requires a top-level browser tab.' }}</span>
+        <a
+          [href]="firebase.getStandaloneUrl()"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="underline font-bold"
+        >
+          Open in Browser to Sign In
+        </a>
+      </div>
+    }
+
     <!-- Live AI Provider Modal -->
     @if (api.showAiModal()) {
       <div
-        class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-0 sm:p-4"
+        class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-[2px] p-0 sm:p-4"
         (click)="closeAiModal()"
       >
         <div
-          class="w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl bg-white border border-slate-200 shadow-xl p-5 space-y-4 max-h-[90dvh] overflow-y-auto"
+          class="w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl bg-white dark:bg-[#111927] border border-slate-200 dark:border-slate-800 shadow-2xl p-5 space-y-4 max-h-[90dvh] overflow-y-auto"
           (click)="$event.stopPropagation()"
         >
           <div class="flex items-start justify-between gap-3">
             <div>
               <h2 class="text-sm font-bold text-ink-900">Connect Live AI Model</h2>
               <p class="text-xs text-slate-500 mt-0.5">
-                Use a real frontier LLM (Gemini, OpenAI, or Claude) for live consulting conversations. Your key stays in your browser and is sent only over HTTPS headers—never stored on the server.
+                Use Gemini, OpenAI, or Claude for unrestricted real-time consulting chat. Your API key stays only in your browser and is sent over HTTPS headers.
               </p>
             </div>
             <button
               type="button"
               aria-label="Close modal"
-              class="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-ink-900"
+              class="rounded-md p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
               (click)="closeAiModal()"
             >
               ✕
@@ -121,7 +195,7 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
                 id="llm-provider-select"
                 [(ngModel)]="draftProvider"
                 (ngModelChange)="onProviderChange($event)"
-                class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm sm:text-xs text-ink-900 focus:border-brand-600 focus:outline-none"
+                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm sm:text-xs"
               >
                 <option value="gemini">Google Gemini (Free key via Google AI Studio)</option>
                 <option value="openai">OpenAI (GPT-4o / GPT-4o-mini)</option>
@@ -136,7 +210,7 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
                 <select
                   id="llm-model-select"
                   [(ngModel)]="draftModel"
-                  class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm sm:text-xs text-ink-900 focus:border-brand-600 focus:outline-none"
+                  class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm sm:text-xs"
                 >
                   @for (m of availableModels(); track m) {
                     <option [value]="m">{{ m }}</option>
@@ -152,7 +226,7 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
                   [(ngModel)]="draftApiKey"
                   autocomplete="off"
                   placeholder="Paste your API key..."
-                  class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm sm:text-xs font-mono text-ink-900 focus:border-brand-600 focus:outline-none"
+                  class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm sm:text-xs font-mono"
                 />
               </label>
             }
@@ -162,8 +236,8 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
                 class="rounded-lg border px-3 py-2 text-xs"
                 [ngClass]="
                   st.ok
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                    : 'border-rose-200 bg-rose-50 text-rose-800'
+                    ? 'border-emerald-300/60 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                    : 'border-rose-300/60 bg-rose-500/10 text-rose-700 dark:text-rose-300'
                 "
               >
                 {{ st.message }}
@@ -171,11 +245,11 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
             }
           </div>
 
-          <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+          <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
             @if (api.isLiveAiActive()) {
               <button
                 type="button"
-                class="sp-btn-secondary mr-auto text-rose-700 border-rose-200 hover:bg-rose-50"
+                class="sp-btn-secondary mr-auto text-rose-600"
                 (click)="disconnectAi()"
               >
                 Disconnect Key
@@ -203,10 +277,195 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
         </div>
       </div>
     }
+
+    <!-- Admin RBAC, Defaults & Rate Card Modal -->
+    @if (api.showAdminModal() && firebase.isAdmin()) {
+      <div
+        class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-[2px] p-0 sm:p-4"
+        (click)="api.showAdminModal.set(false)"
+      >
+        <div
+          class="w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl bg-white dark:bg-[#111927] border border-slate-200 dark:border-slate-800 shadow-2xl p-5 space-y-4 max-h-[90dvh] overflow-y-auto"
+          (click)="$event.stopPropagation()"
+        >
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <h2 class="text-sm font-bold text-ink-900">Admin Console (RBAC &amp; Pricing)</h2>
+              <p class="text-xs text-slate-500 mt-0.5">
+                Configure organization defaults, regional SQL rate cards, and user roles.
+              </p>
+            </div>
+            <button
+              type="button"
+              class="rounded-md p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              (click)="api.showAdminModal.set(false)"
+            >
+              ✕
+            </button>
+          </div>
+
+          <!-- Admin Tabs -->
+          <div class="flex gap-1.5 border-b border-slate-200 dark:border-slate-800 pb-2">
+            <button
+              type="button"
+              class="rounded-lg px-3 py-1.5 text-xs font-semibold"
+              [ngClass]="adminTab() === 'defaults' ? 'bg-brand-600 text-white' : 'text-slate-500'"
+              (click)="adminTab.set('defaults')"
+            >
+              Defaults
+            </button>
+            <button
+              type="button"
+              class="rounded-lg px-3 py-1.5 text-xs font-semibold"
+              [ngClass]="adminTab() === 'rates' ? 'bg-brand-600 text-white' : 'text-slate-500'"
+              (click)="loadAdminRates()"
+            >
+              Rate Cards
+            </button>
+            <button
+              type="button"
+              class="rounded-lg px-3 py-1.5 text-xs font-semibold"
+              [ngClass]="adminTab() === 'users' ? 'bg-brand-600 text-white' : 'text-slate-500'"
+              (click)="loadAdminUsers()"
+            >
+              RBAC Users
+            </button>
+          </div>
+
+          @if (adminNotice(); as msg) {
+            <div class="rounded-lg border border-emerald-300/50 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
+              {{ msg }}
+            </div>
+          }
+
+          @if (adminTab() === 'defaults') {
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label class="block space-y-1">
+                <span class="text-xs font-semibold text-ink-800">Default Region</span>
+                <select [(ngModel)]="draftDefaults.default_region" class="w-full rounded-lg border px-3 py-2 text-xs">
+                  <option value="MENA">MENA</option>
+                  <option value="North America">North America</option>
+                  <option value="Western Europe">Western Europe</option>
+                  <option value="APAC">APAC</option>
+                  <option value="LATAM">LATAM</option>
+                </select>
+              </label>
+
+              <label class="block space-y-1">
+                <span class="text-xs font-semibold text-ink-800">Default Currency</span>
+                <select [(ngModel)]="draftDefaults.default_currency" class="w-full rounded-lg border px-3 py-2 text-xs">
+                  @for (c of currencyCodes; track c) {
+                    <option [value]="c">{{ c }}</option>
+                  }
+                </select>
+              </label>
+
+              <label class="block space-y-1">
+                <span class="text-xs font-semibold text-ink-800">Default Contingency (%)</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="40"
+                  [(ngModel)]="draftDefaults.default_contingency_percent"
+                  class="w-full rounded-lg border px-3 py-2 text-xs font-mono"
+                />
+              </label>
+
+              <label class="block space-y-1">
+                <span class="text-xs font-semibold text-ink-800">Preferred Strategy</span>
+                <select [(ngModel)]="draftDefaults.default_strategy" class="w-full rounded-lg border px-3 py-2 text-xs">
+                  <option value="Hybrid">Hybrid</option>
+                  <option value="Build">Build</option>
+                  <option value="Buy">Buy</option>
+                </select>
+              </label>
+            </div>
+            <div class="flex justify-end pt-2">
+              <button type="button" class="sp-btn-accent" (click)="saveDefaults()">
+                Save Workspace Defaults
+              </button>
+            </div>
+          }
+
+          @if (adminTab() === 'rates') {
+            <div class="space-y-3">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-semibold text-ink-800">Region:</span>
+                <select
+                  [(ngModel)]="adminRateRegion"
+                  (ngModelChange)="loadAdminRates()"
+                  class="rounded-lg border px-2.5 py-1.5 text-xs"
+                >
+                  <option value="MENA">MENA</option>
+                  <option value="North America">North America</option>
+                  <option value="Western Europe">Western Europe</option>
+                  <option value="APAC">APAC</option>
+                  <option value="LATAM">LATAM</option>
+                </select>
+              </div>
+              <div class="space-y-2 max-h-64 overflow-y-auto">
+                @for (r of adminRates(); track r.id) {
+                  <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2">
+                    <span class="text-xs font-medium text-ink-800">{{ r.role }}</span>
+                    <div class="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min="20"
+                        max="500"
+                        [(ngModel)]="r.hourly_rate_usd"
+                        class="w-24 rounded border px-2 py-1 text-xs font-mono text-right"
+                      />
+                      <button
+                        type="button"
+                        class="sp-btn-secondary px-2.5 py-1 text-[11px]"
+                        (click)="saveRate(r)"
+                      >
+                        Save
+                      </button>
+                    </div>
+                  </div>
+                }
+              </div>
+            </div>
+          }
+
+          @if (adminTab() === 'users') {
+            <div class="space-y-2 max-h-64 overflow-y-auto">
+              @if (adminUsers().length === 0) {
+                <p class="text-xs text-slate-500">
+                  Signed-in users appear here automatically once they authenticate with Google.
+                </p>
+              }
+              @for (u of adminUsers(); track u.uid) {
+                <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2">
+                  <div class="min-w-0">
+                    <div class="text-xs font-semibold text-ink-900 truncate">{{ u.display_name }}</div>
+                    <div class="text-[11px] text-slate-500 truncate">{{ u.email }}</div>
+                  </div>
+                  <select
+                    [ngModel]="u.role"
+                    (ngModelChange)="changeUserRole(u.uid, $event)"
+                    class="rounded-lg border px-2 py-1 text-xs font-semibold"
+                  >
+                    <option value="client">Client</option>
+                    <option value="consultant">Consultant</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </div>
+    }
   `,
 })
 export class HeaderComponent {
   readonly api = inject(ApiService);
+  readonly firebase = inject(FirebaseService);
+  readonly theme = inject(ThemeService);
+
+  readonly currencyCodes = Object.keys(CURRENCIES) as CurrencyCode[];
 
   draftProvider: LlmProviderOption = 'gemini';
   draftModel = 'gemini-2.0-flash';
@@ -215,11 +474,42 @@ export class HeaderComponent {
   readonly testing = signal<boolean>(false);
   readonly testStatus = signal<{ ok: boolean; message: string } | null>(null);
 
+  // Admin modal state
+  readonly adminTab = signal<'defaults' | 'rates' | 'users'>('defaults');
+  readonly adminNotice = signal<string | null>(null);
+  readonly adminRates = signal<RateCardItem[]>([]);
+  readonly adminUsers = signal<AdminUserItem[]>([]);
+  adminRateRegion = 'MENA';
+  draftDefaults: WorkspaceDefaults = {
+    default_region: 'MENA',
+    default_currency: 'USD',
+    default_contingency_percent: 15,
+    default_strategy: 'Hybrid',
+  };
+
   availableModels(): string[] {
     if (this.draftProvider === 'builtin') {
       return [];
     }
     return PROVIDER_MODELS[this.draftProvider];
+  }
+
+  toggleTheme(): void {
+    this.theme.toggleTheme();
+    void this.firebase.saveUserPreferences(
+      this.api.defaults().default_region,
+      this.theme.currency(),
+      this.theme.theme(),
+    );
+  }
+
+  onCurrencyChange(code: CurrencyCode): void {
+    this.theme.setCurrency(code);
+    void this.firebase.saveUserPreferences(
+      this.api.defaults().default_region,
+      code,
+      this.theme.theme(),
+    );
   }
 
   openAiModal(): void {
@@ -279,7 +569,7 @@ export class HeaderComponent {
       });
       this.testStatus.set({
         ok: true,
-        message: `Connected to ${res.provider} (${res.model})! Live AI chat is now active.`,
+        message: `Connected to ${res.provider} (${res.model})! Live AI chat is active.`,
       });
       setTimeout(() => this.api.showAiModal.set(false), 650);
     } catch (err) {
@@ -292,10 +582,49 @@ export class HeaderComponent {
     }
   }
 
-  onSessionSelect(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value;
-    if (value) {
-      void this.api.selectSession(value);
+  openAdminModal(): void {
+    this.draftDefaults = { ...this.api.defaults() };
+    this.adminNotice.set(null);
+    this.adminTab.set('defaults');
+    this.api.showAdminModal.set(true);
+  }
+
+  async saveDefaults(): Promise<void> {
+    this.adminNotice.set(null);
+    await this.api.updateWorkspaceDefaults(this.draftDefaults);
+    this.adminNotice.set('Workspace defaults saved to backend & Firestore.');
+  }
+
+  async loadAdminRates(): Promise<void> {
+    this.adminTab.set('rates');
+    this.adminNotice.set(null);
+    try {
+      const rates = await this.api.getRateCards(this.adminRateRegion);
+      this.adminRates.set(rates);
+    } catch {
+      this.adminNotice.set('Unable to load rate cards. Verify Admin sign-in.');
     }
+  }
+
+  async saveRate(item: RateCardItem): Promise<void> {
+    await this.api.updateRateCard(item.region, item.role, Number(item.hourly_rate_usd));
+    this.adminNotice.set(`Updated ${item.role} (${item.region}) to $${item.hourly_rate_usd}/hr.`);
+  }
+
+  async loadAdminUsers(): Promise<void> {
+    this.adminTab.set('users');
+    this.adminNotice.set(null);
+    try {
+      const users = await this.api.getAdminUsers();
+      this.adminUsers.set(users);
+    } catch {
+      this.adminNotice.set('Unable to load users.');
+    }
+  }
+
+  async changeUserRole(uid: string, role: RbacRole): Promise<void> {
+    await this.api.updateAdminUserRole(uid, role);
+    this.adminNotice.set(`Updated user role to ${role}.`);
+    await this.loadAdminUsers();
   }
 }

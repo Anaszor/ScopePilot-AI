@@ -16,6 +16,7 @@ export class AppComponent implements OnInit {
 
   ngOnInit(): void {
     void this.api.loadHealth();
+    void this.api.loadDefaults();
     void this.api.loadSessions();
   }
 }

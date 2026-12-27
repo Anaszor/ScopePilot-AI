@@ -1,0 +1,174 @@
+rules_version = '2';
+
+// Assumed Data Model:
+//   - Collection /users/{userId}: PII-free profile -> uid: string (required, immutable, <=128), displayName: string (required, <=120), photoURL: string (required, <=2048), role: 'client'|'consultant'|'admin' (required, immutable for non-admins), createdAt: timestamp (required, immutable), updatedAt: timestamp (required)
+//   - Collection /users_private/{userId}: Owner PII & preferences -> uid: string (required, immutable, <=128), email: string (required, valid email <=320), preferredRegion: string (required, <=64), preferredCurrency: 'USD'|'JOD'|'SAR'|'AED'|'EUR' (required), preferredTheme: 'light'|'dark' (required), updatedAt: timestamp (required)
+//   - Collection /proposals/{proposalId}: Saved ScopePilot proposals -> proposalId: string (required, immutable, <=64), ownerId: string (required, immutable, <=128), projectTitle: string (required, <=200), domain: string (required, <=64), complexity: 'Low'|'Medium'|'High' (required), region: string (required, <=64), verdict: 'Go'|'Conditional Go'|'No-Go' (required), overallScore: number (0..100), recommendedCapexUsd: number (>=0), roiPercent: number, reportJson: string (<=200000), isShared: bool, createdAt: timestamp (immutable), updatedAt: timestamp
+//   - Collection /workspace_defaults/{docId}: Admin defaults -> defaultRegion: string (<=64), defaultCurrency: 'USD'|'JOD'|'SAR'|'AED'|'EUR', defaultContingencyPercent: number (0..40), defaultStrategy: 'Build'|'Buy'|'Hybrid', updatedBy: string (<=128), updatedAt: timestamp
+//
+// Access Matrix:
+//   - /users/{userId}: get/list: authenticated (PII-free); create: owner with role=='client' (or admin); update: owner (immutable uid,role,createdAt) or admin (immutable uid,createdAt); delete: admin
+//   - /users_private/{userId}: get: owner or admin; list: admin; create/update: owner (immutable uid); delete: owner or admin
+//   - /proposals/{proposalId}: get/list: owner, shared (isShared==true), or admin; create: authenticated with ownerId==request.auth.uid; update: owner or admin (immutable ownerId,proposalId,createdAt); delete: owner or admin
+//   - /workspace_defaults/{docId}: get/list: authenticated; create/update/delete: admin only
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated()
+        && request.auth.token.email == 'staranas16@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() <= 320
+        && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$");
+    }
+
+    function isValidOptionalUrl(url) {
+      return url is string
+        && url.size() <= 2048
+        && (url == '' || url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isValidRole(role) {
+      return role is string && (role == 'client' || role == 'consultant' || role == 'admin');
+    }
+
+    function isValidCurrency(currency) {
+      return currency is string
+        && (currency == 'USD' || currency == 'JOD' || currency == 'SAR' || currency == 'AED' || currency == 'EUR');
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'photoURL', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'role', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128
+        && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 120
+        && isValidOptionalUrl(data.photoURL)
+        && isValidRole(data.role)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll(['uid', 'email', 'preferredRegion', 'preferredCurrency', 'preferredTheme', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'preferredRegion', 'preferredCurrency', 'preferredTheme', 'updatedAt'])
+        && data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128
+        && isValidEmail(data.email)
+        && data.preferredRegion is string && data.preferredRegion.size() > 0 && data.preferredRegion.size() <= 64
+        && isValidCurrency(data.preferredCurrency)
+        && data.preferredTheme is string && (data.preferredTheme == 'light' || data.preferredTheme == 'dark')
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProposal(data) {
+      return data.keys().hasAll([
+          'proposalId', 'ownerId', 'projectTitle', 'domain', 'complexity', 'region',
+          'verdict', 'overallScore', 'recommendedCapexUsd', 'roiPercent', 'reportJson',
+          'isShared', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'proposalId', 'ownerId', 'projectTitle', 'domain', 'complexity', 'region',
+          'verdict', 'overallScore', 'recommendedCapexUsd', 'roiPercent', 'reportJson',
+          'isShared', 'createdAt', 'updatedAt'
+        ])
+        && data.proposalId is string && data.proposalId.size() > 0 && data.proposalId.size() <= 64
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.projectTitle is string && data.projectTitle.size() > 0 && data.projectTitle.size() <= 200
+        && data.domain is string && data.domain.size() > 0 && data.domain.size() <= 64
+        && data.complexity is string && (data.complexity == 'Low' || data.complexity == 'Medium' || data.complexity == 'High')
+        && data.region is string && data.region.size() > 0 && data.region.size() <= 64
+        && data.verdict is string && (data.verdict == 'Go' || data.verdict == 'Conditional Go' || data.verdict == 'No-Go')
+        && data.overallScore is number && data.overallScore >= 0 && data.overallScore <= 100
+        && data.recommendedCapexUsd is number && data.recommendedCapexUsd >= 0
+        && data.roiPercent is number
+        && data.reportJson is string && data.reportJson.size() > 2 && data.reportJson.size() <= 200000
+        && data.isShared is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceDefaults(data) {
+      return data.keys().hasAll([
+          'defaultRegion', 'defaultCurrency', 'defaultContingencyPercent',
+          'defaultStrategy', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'defaultRegion', 'defaultCurrency', 'defaultContingencyPercent',
+          'defaultStrategy', 'updatedBy', 'updatedAt'
+        ])
+        && data.defaultRegion is string && data.defaultRegion.size() > 0 && data.defaultRegion.size() <= 64
+        && isValidCurrency(data.defaultCurrency)
+        && data.defaultContingencyPercent is number && data.defaultContingencyPercent >= 0 && data.defaultContingencyPercent <= 40
+        && data.defaultStrategy is string && (data.defaultStrategy == 'Build' || data.defaultStrategy == 'Buy' || data.defaultStrategy == 'Hybrid')
+        && data.updatedBy is string && data.updatedBy.size() > 0 && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && isValidUser(request.resource.data)
+        && (request.resource.data.role == 'client' || isAdmin());
+      allow update: if isValidUser(request.resource.data)
+        && (
+          (isOwner(userId) && areImmutableFieldsUnchanged(['uid', 'role', 'createdAt']))
+          || (isAdmin() && areImmutableFieldsUnchanged(['uid', 'createdAt']))
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /users_private/{userId} {
+      allow get, delete: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && isValidUserPrivate(request.resource.data);
+      allow update: if isOwner(userId)
+        && areImmutableFieldsUnchanged(['uid'])
+        && isValidUserPrivate(request.resource.data);
+    }
+
+    match /proposals/{proposalId} {
+      allow get, list: if isAuthenticated()
+        && (resource.data.ownerId == request.auth.uid || resource.data.isShared == true || isAdmin());
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.proposalId == proposalId
+        && isValidProposal(request.resource.data);
+      allow update: if isAuthenticated()
+        && (resource.data.ownerId == request.auth.uid || isAdmin())
+        && areImmutableFieldsUnchanged(['ownerId', 'proposalId', 'createdAt'])
+        && isValidProposal(request.resource.data);
+      allow delete: if isAuthenticated()
+        && (resource.data.ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /workspace_defaults/{docId} {
+      allow get, list: if isAuthenticated();
+      allow create, update: if isAdmin()
+        && request.resource.data.updatedBy == request.auth.uid
+        && isValidWorkspaceDefaults(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

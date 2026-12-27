@@ -14,6 +14,8 @@ import {
   SessionDetail,
   SessionSummary,
 } from '../models/proposal.model';
+import { FirebaseService, RbacRole } from './firebase.service';
+import { CurrencyCode, ThemeService } from './theme.service';
 
 export type LlmProviderOption = 'builtin' | 'gemini' | 'openai' | 'anthropic';
 
@@ -22,6 +24,28 @@ export interface LlmConnectionConfig {
   model: string;
   apiKey: string;
   verified: boolean;
+}
+
+export interface WorkspaceDefaults {
+  default_region: 'MENA' | 'North America' | 'Western Europe' | 'APAC' | 'LATAM';
+  default_currency: CurrencyCode;
+  default_contingency_percent: number;
+  default_strategy: 'Build' | 'Buy' | 'Hybrid';
+}
+
+export interface RateCardItem {
+  id: number;
+  region: string;
+  role: string;
+  hourly_rate_usd: number;
+  seniority: string;
+}
+
+export interface AdminUserItem {
+  uid: string;
+  email: string;
+  display_name: string;
+  role: RbacRole;
 }
 
 const LLM_STORAGE_KEY = 'scopepilot_llm_config_v1';
@@ -36,6 +60,8 @@ const DEFAULT_LLM_CONFIG: LlmConnectionConfig = {
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private readonly http = inject(HttpClient);
+  private readonly firebase = inject(FirebaseService);
+  private readonly theme = inject(ThemeService);
   private readonly apiBase = '/api';
 
   readonly sessionId = signal<string | null>(null);
@@ -48,10 +74,17 @@ export class ApiService {
   readonly health = signal<HealthResponse | null>(null);
   readonly sessions = signal<SessionSummary[]>([]);
 
-  // Mobile responsive pane switcher + Live AI modal state
+  // Workspace defaults & UI state
+  readonly defaults = signal<WorkspaceDefaults>({
+    default_region: 'MENA',
+    default_currency: 'USD',
+    default_contingency_percent: 15,
+    default_strategy: 'Hybrid',
+  });
   readonly mobileView = signal<'chat' | 'proposal'>('chat');
   readonly hasUnreadProposal = signal<boolean>(false);
   readonly showAiModal = signal<boolean>(false);
+  readonly showAdminModal = signal<boolean>(false);
   readonly llmConfig = signal<LlmConnectionConfig>(this.loadStoredLlmConfig());
 
   readonly isLiveAiActive = computed(() => {
@@ -77,7 +110,7 @@ export class ApiService {
     if (h && !h.demo_mode && h.llm_provider !== 'demo') {
       return h.llm_provider;
     }
-    return 'Connect Live AI';
+    return 'Connect AI';
   });
 
   private loadStoredLlmConfig(): LlmConnectionConfig {
@@ -107,8 +140,15 @@ export class ApiService {
         localStorage.setItem(LLM_STORAGE_KEY, JSON.stringify(config));
       }
     } catch {
-      // Ignore storage quota / private-mode restrictions
+      // Ignore storage restrictions
     }
+  }
+
+  private async authHeaders(): Promise<HttpHeaders> {
+    const token = await this.firebase.getIdToken();
+    return token
+      ? new HttpHeaders({ Authorization: `Bearer ${token}` })
+      : new HttpHeaders();
   }
 
   async testLlmConnection(
@@ -144,6 +184,22 @@ export class ApiService {
     }
   }
 
+  async loadDefaults(): Promise<void> {
+    try {
+      const res = await firstValueFrom(
+        this.http.get<WorkspaceDefaults>(`${this.apiBase}/settings/defaults`),
+      );
+      this.defaults.set({
+        default_region: res.default_region,
+        default_currency: res.default_currency,
+        default_contingency_percent: res.default_contingency_percent,
+        default_strategy: res.default_strategy,
+      });
+    } catch {
+      // Keep client fallback defaults
+    }
+  }
+
   async loadSessions(): Promise<void> {
     try {
       const list = await firstValueFrom(
@@ -151,7 +207,7 @@ export class ApiService {
       );
       this.sessions.set(list);
     } catch {
-      // Non-fatal during initial boot
+      // Non-fatal
     }
   }
 
@@ -172,6 +228,17 @@ export class ApiService {
       this.errorMessage.set(
         err instanceof Error ? err.message : 'Unable to load session.',
       );
+    }
+  }
+
+  openSavedCloudProposal(reportJson: string): void {
+    try {
+      const parsed = JSON.parse(reportJson) as ProposalReport;
+      this.activeProposal.set(parsed);
+      this.selectedOptionKey.set(parsed.recommended_option_key);
+      this.setMobileView('proposal');
+    } catch {
+      this.errorMessage.set('Could not parse saved cloud proposal.');
     }
   }
 
@@ -211,12 +278,18 @@ export class ApiService {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };
+    const token = await this.firebase.getIdToken();
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
     const cfg = this.llmConfig();
     if (cfg.provider !== 'builtin' && cfg.apiKey.trim()) {
       headers['X-LLM-Provider'] = cfg.provider;
       headers['X-LLM-Model'] = cfg.model;
       headers['X-LLM-API-Key'] = cfg.apiKey.trim();
     }
+
+    const effectiveRegion = regionOverride || this.defaults().default_region;
 
     try {
       const response = await fetch(`${this.apiBase}/chat`, {
@@ -226,7 +299,7 @@ export class ApiService {
           session_id: this.sessionId(),
           message: trimmed,
           force_generate: forceGenerate,
-          region_override: regionOverride ?? null,
+          region_override: regionOverride ? effectiveRegion : null,
         }),
       });
 
@@ -332,6 +405,9 @@ export class ApiService {
       if (this.mobileView() === 'chat') {
         this.hasUnreadProposal.set(true);
       }
+      if (this.firebase.isAuthenticated()) {
+        void this.firebase.saveProposalToCloud(proposal, false).catch(() => {});
+      }
     } else if (eventName === 'error') {
       this.errorMessage.set(
         String(payload['message'] ?? 'Multi-agent pipeline failed.'),
@@ -347,6 +423,72 @@ export class ApiService {
       this.http.post<SensitivityResponse>(
         `${this.apiBase}/proposals/${proposalId}/sensitivity`,
         payload,
+      ),
+    );
+  }
+
+  // Admin RBAC endpoints
+  async updateWorkspaceDefaults(
+    payload: WorkspaceDefaults,
+  ): Promise<WorkspaceDefaults> {
+    const headers = await this.authHeaders();
+    const res = await firstValueFrom(
+      this.http.put<WorkspaceDefaults>(
+        `${this.apiBase}/settings/defaults`,
+        payload,
+        { headers },
+      ),
+    );
+    this.defaults.set(payload);
+    this.theme.setCurrency(payload.default_currency);
+    await this.firebase.saveWorkspaceDefaultsToCloud({
+      defaultRegion: payload.default_region,
+      defaultCurrency: payload.default_currency,
+      defaultContingencyPercent: payload.default_contingency_percent,
+      defaultStrategy: payload.default_strategy,
+    });
+    return res;
+  }
+
+  async getRateCards(region?: string): Promise<RateCardItem[]> {
+    const headers = await this.authHeaders();
+    const qs = region ? `?region=${encodeURIComponent(region)}` : '';
+    return firstValueFrom(
+      this.http.get<RateCardItem[]>(`${this.apiBase}/admin/rate-cards${qs}`, {
+        headers,
+      }),
+    );
+  }
+
+  async updateRateCard(
+    region: string,
+    role: string,
+    hourly_rate_usd: number,
+  ): Promise<void> {
+    const headers = await this.authHeaders();
+    await firstValueFrom(
+      this.http.put(
+        `${this.apiBase}/admin/rate-cards`,
+        { region, role, hourly_rate_usd },
+        { headers },
+      ),
+    );
+  }
+
+  async getAdminUsers(): Promise<AdminUserItem[]> {
+    const headers = await this.authHeaders();
+    return firstValueFrom(
+      this.http.get<AdminUserItem[]>(`${this.apiBase}/admin/users`, { headers }),
+    );
+  }
+
+  async updateAdminUserRole(uid: string, role: RbacRole): Promise<void> {
+    const headers = await this.authHeaders();
+    await firstValueFrom(
+      this.http.put(
+        `${this.apiBase}/admin/users/${uid}/role`,
+        { role },
+        { headers },
       ),
     );
   }

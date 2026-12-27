@@ -9,37 +9,105 @@
     font-family: 'Plus Jakarta Sans', Inter, system-ui, -apple-system, sans-serif;
     background-color: #f6f8fb;
     color: #0f172a;
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  html.dark,
+  html.dark body {
+    background-color: #0b111c;
+    color: #e2e8f0;
   }
 }
 
 @layer components {
   .sp-card {
-    @apply bg-white border border-slate-200/90 rounded-xl shadow-[0_1px_2px_rgba(15,23,42,0.04)];
+    @apply bg-white dark:bg-[#111927] border border-slate-200/90 dark:border-slate-800 rounded-xl shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-[0_1px_3px_rgba(0,0,0,0.35)];
   }
 
   .sp-card-muted {
-    @apply bg-slate-50/90 border border-slate-200/80 rounded-xl;
+    @apply bg-slate-50/90 dark:bg-[#0f1724] border border-slate-200/80 dark:border-slate-800/90 rounded-xl;
   }
 
   .sp-kpi-label {
-    @apply text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500;
+    @apply text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400;
   }
 
   .sp-section-title {
-    @apply text-sm font-semibold text-ink-900 tracking-[-0.01em];
+    @apply text-sm font-semibold text-ink-900 dark:text-slate-100 tracking-[-0.01em];
   }
 
   .sp-btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-ink-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-ink-800 disabled:opacity-45 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-ink-900 dark:bg-slate-100 px-3.5 py-2 text-xs font-semibold text-white dark:text-ink-950 transition hover:bg-ink-800 dark:hover:bg-white disabled:opacity-45 disabled:cursor-not-allowed;
   }
 
   .sp-btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-ink-800 transition hover:bg-slate-50 hover:border-slate-400 disabled:opacity-45 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#152033] px-3.5 py-2 text-xs font-semibold text-ink-800 dark:text-slate-200 transition hover:bg-slate-50 dark:hover:bg-slate-800 hover:border-slate-400 dark:hover:border-slate-600 disabled:opacity-45 disabled:cursor-not-allowed;
   }
 
   .sp-btn-accent {
     @apply inline-flex items-center justify-center gap-2 rounded-lg bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-brand-700 disabled:opacity-45 disabled:cursor-not-allowed;
   }
+}
+
+/* Global Dark Mode surface overrides for seamless consistency across every dashboard tab */
+html.dark .bg-white {
+  background-color: #111927 !important;
+}
+
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/90,
+html.dark .bg-slate-50\/95,
+html.dark .bg-slate-50\/70,
+html.dark .bg-\[\#F6F8FB\] {
+  background-color: #0b111c !important;
+}
+
+html.dark .bg-slate-100,
+html.dark .bg-slate-100\/80 {
+  background-color: #162032 !important;
+}
+
+html.dark .border-slate-200,
+html.dark .border-slate-200\/90,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-100 {
+  border-color: #1e293b !important;
+}
+
+html.dark .border-slate-300 {
+  border-color: #334155 !important;
+}
+
+html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #1e293b !important;
+}
+
+html.dark .text-ink-900 {
+  color: #f1f5f9 !important;
+}
+
+html.dark .text-ink-800 {
+  color: #e2e8f0 !important;
+}
+
+html.dark .text-slate-700 {
+  color: #cbd5e1 !important;
+}
+
+html.dark .text-slate-600 {
+  color: #94a3b8 !important;
+}
+
+html.dark .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+html.dark input,
+html.dark textarea,
+html.dark select {
+  background-color: #0f1724 !important;
+  color: #f1f5f9 !important;
+  border-color: #334155 !important;
 }
 
 /* Refined enterprise scrollbars */
@@ -55,6 +123,10 @@
 ::-webkit-scrollbar-thumb {
   background: #cbd5e1;
   border-radius: 9999px;
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: #334155;
 }
 
 ::-webkit-scrollbar-thumb:hover {

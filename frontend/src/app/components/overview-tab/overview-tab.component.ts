@@ -3,6 +3,7 @@ import { Component, Input, inject } from '@angular/core';
 
 import { OptionKey, ProposalReport } from '../../models/proposal.model';
 import { ApiService } from '../../services/api.service';
+import { ThemeService } from '../../services/theme.service';
 
 @Component({
   selector: 'sp-overview-tab',
@@ -49,40 +50,36 @@ import { ApiService } from '../../services/api.service';
 
       <!-- Executive KPI Row -->
       <section class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div class="sp-card p-4">
+        <div class="sp-card p-3.5 sm:p-4">
           <div class="sp-kpi-label">Recommended CapEx</div>
-          <div class="mt-1.5 text-xl font-bold text-ink-900 font-mono">
-            {{ proposal.financials.capex_usd | currency: 'USD' : 'symbol' : '1.0-0' }}
+          <div class="mt-1.5 text-lg sm:text-xl font-bold text-ink-900 font-mono">
+            {{ theme.formatMoney(proposal.financials.capex_usd) }}
           </div>
           <div class="mt-1 text-[11px] text-slate-500">
-            OpEx: {{ proposal.financials.monthly_opex_usd | currency: 'USD' : 'symbol' : '1.0-0' }}/mo
+            OpEx: {{ theme.formatMoney(proposal.financials.monthly_opex_usd) }}/mo
           </div>
         </div>
 
-        <div class="sp-card p-4">
+        <div class="sp-card p-3.5 sm:p-4">
           <div class="sp-kpi-label">3-Year Projected ROI</div>
           <div
-            class="mt-1.5 text-xl font-bold font-mono"
+            class="mt-1.5 text-lg sm:text-xl font-bold font-mono"
             [ngClass]="
               proposal.financials.roi_percent >= 0
-                ? 'text-emerald-700'
-                : 'text-rose-700'
+                ? 'text-emerald-600 dark:text-emerald-400'
+                : 'text-rose-600 dark:text-rose-400'
             "
           >
             {{ proposal.financials.roi_percent | number: '1.1-1' }}%
           </div>
           <div class="mt-1 text-[11px] text-slate-500">
-            Net Value:
-            {{
-              proposal.financials.net_three_year_value_usd
-                | currency: 'USD' : 'symbol' : '1.0-0'
-            }}
+            Net: {{ theme.formatMoney(proposal.financials.net_three_year_value_usd) }}
           </div>
         </div>
 
-        <div class="sp-card p-4">
+        <div class="sp-card p-3.5 sm:p-4">
           <div class="sp-kpi-label">Break-Even Payback</div>
-          <div class="mt-1.5 text-xl font-bold text-ink-900 font-mono">
+          <div class="mt-1.5 text-lg sm:text-xl font-bold text-ink-900 font-mono">
             @if (proposal.financials.payback_months !== null) {
               {{ proposal.financials.payback_months | number: '1.1-1' }} mo
             } @else {
@@ -90,19 +87,18 @@ import { ApiService } from '../../services/api.service';
             }
           </div>
           <div class="mt-1 text-[11px] text-slate-500">
-            3-Yr TCO:
-            {{ proposal.financials.three_year_tco_usd | currency: 'USD' : 'symbol' : '1.0-0' }}
+            3-Yr TCO: {{ theme.formatMoney(proposal.financials.three_year_tco_usd) }}
           </div>
         </div>
 
-        <div class="sp-card p-4">
+        <div class="sp-card p-3.5 sm:p-4">
           <div class="sp-kpi-label">Domain &amp; Complexity</div>
-          <div class="mt-1.5 text-base font-bold text-ink-900 capitalize truncate">
+          <div class="mt-1.5 text-sm sm:text-base font-bold text-ink-900 capitalize truncate">
             {{ proposal.discovery_context.domain.replace('_', ' ') }}
           </div>
           <div class="mt-1 text-[11px] text-slate-500">
             Tier: {{ proposal.discovery_context.complexity }} ·
-            {{ proposal.reference_blueprints.length }} RAG Blueprints
+            {{ proposal.reference_blueprints.length }} Blueprints
           </div>
         </div>
       </section>
@@ -137,7 +133,7 @@ import { ApiService } from '../../services/api.service';
                   </div>
                   @if (opt.recommended) {
                     <span
-                      class="shrink-0 rounded-md bg-brand-50 border border-brand-200 px-2 py-0.5 text-[10px] font-bold uppercase text-brand-700"
+                      class="shrink-0 rounded-md bg-brand-600/15 border border-brand-500/30 px-2 py-0.5 text-[10px] font-bold uppercase text-brand-700 dark:text-blue-300"
                     >
                       Recommended
                     </span>
@@ -152,10 +148,7 @@ import { ApiService } from '../../services/api.service';
                       CapEx
                     </div>
                     <div class="text-xs font-bold font-mono text-ink-900 mt-0.5">
-                      {{
-                        opt.budget.total_capex_usd
-                          | currency: 'USD' : 'symbol' : '1.0-0'
-                      }}
+                      {{ theme.formatMoney(opt.budget.total_capex_usd) }}
                     </div>
                   </div>
                   <div>
@@ -171,10 +164,7 @@ import { ApiService } from '../../services/api.service';
                       3-Yr TCO
                     </div>
                     <div class="text-xs font-bold font-mono text-ink-900 mt-0.5">
-                      {{
-                        opt.budget.three_year_tco_usd
-                          | currency: 'USD' : 'symbol' : '1.0-0'
-                      }}
+                      {{ theme.formatMoney(opt.budget.three_year_tco_usd) }}
                     </div>
                   </div>
                 </div>
@@ -204,10 +194,7 @@ import { ApiService } from '../../services/api.service';
               <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px]">
                 <span class="text-slate-500">{{ opt.team_size }} FTE Squad</span>
                 <span class="font-mono font-semibold text-ink-800">
-                  {{
-                    opt.budget.total_monthly_opex_usd
-                      | currency: 'USD' : 'symbol' : '1.0-0'
-                  }}/mo OpEx
+                  {{ theme.formatMoney(opt.budget.total_monthly_opex_usd) }}/mo OpEx
                 </span>
               </div>
             </article>
@@ -326,6 +313,7 @@ import { ApiService } from '../../services/api.service';
 })
 export class OverviewTabComponent {
   readonly api = inject(ApiService);
+  readonly theme = inject(ThemeService);
   @Input({ required: true }) proposal!: ProposalReport;
 
   selectOption(key: OptionKey): void {
@@ -334,12 +322,12 @@ export class OverviewTabComponent {
 
   verdictBannerClass(verdict: string): string {
     if (verdict === 'Go') {
-      return 'border-emerald-200 bg-emerald-50/70';
+      return 'border-emerald-300/60 bg-emerald-500/10';
     }
     if (verdict === 'Conditional Go') {
-      return 'border-amber-200 bg-amber-50/70';
+      return 'border-amber-300/60 bg-amber-500/10';
     }
-    return 'border-rose-200 bg-rose-50/70';
+    return 'border-rose-300/60 bg-rose-500/10';
   }
 
   verdictBadgeClass(verdict: string): string {

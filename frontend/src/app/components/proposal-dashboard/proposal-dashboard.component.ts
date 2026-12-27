@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 
 import { ApiService } from '../../services/api.service';
+import { FirebaseService } from '../../services/firebase.service';
 import { BudgetRoiTabComponent } from '../budget-roi-tab/budget-roi-tab.component';
 import { ExportBarComponent } from '../export-bar/export-bar.component';
 import { FeasibilityTabComponent } from '../feasibility-tab/feasibility-tab.component';
@@ -139,14 +140,39 @@ type DashboardTab = 'overview' | 'feasibility' | 'budget' | 'roadmap';
               </div>
               <div class="sp-card p-4 space-y-1">
                 <div class="text-xs font-bold text-ink-900">
-                  4. Executive PDF &amp; Multi-Sheet Excel
+                  4. Executive PDF, Excel &amp; Cloud Sync
                 </div>
                 <p class="text-xs text-slate-500">
-                  Export polished board reports and 7-sheet financial models
-                  ready for stakeholder review.
+                  Export polished board reports or save proposals permanently to
+                  Firestore with role-based access control.
                 </p>
               </div>
             </div>
+
+            @if (firebase.savedProposals().length > 0) {
+              <div class="space-y-2.5 pt-2">
+                <div class="sp-kpi-label">Your Saved Cloud Proposals (Firestore)</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  @for (sp of firebase.savedProposals(); track sp.proposalId) {
+                    <button
+                      type="button"
+                      class="sp-card p-3.5 text-left hover:border-brand-600 transition space-y-1"
+                      (click)="api.openSavedCloudProposal(sp.reportJson)"
+                    >
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-ink-900 truncate">{{ sp.projectTitle }}</span>
+                        <span class="text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-400 shrink-0">
+                          {{ sp.verdict }}
+                        </span>
+                      </div>
+                      <div class="text-[11px] text-slate-500">
+                        {{ sp.region }} · {{ sp.overallScore }}/100 · ROI {{ sp.roiPercent }}%
+                      </div>
+                    </button>
+                  }
+                </div>
+              </div>
+            }
           </div>
         </div>
       }
@@ -155,6 +181,7 @@ type DashboardTab = 'overview' | 'feasibility' | 'budget' | 'roadmap';
 })
 export class ProposalDashboardComponent {
   readonly api = inject(ApiService);
+  readonly firebase = inject(FirebaseService);
   readonly activeTab = signal<DashboardTab>('overview');
 
   readonly tabs: { key: DashboardTab; label: string }[] = [
