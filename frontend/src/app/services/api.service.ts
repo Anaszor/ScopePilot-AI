@@ -75,6 +75,104 @@ export interface DatasetSummary {
   samples: DatasetSample[];
 }
 
+export interface EffortBenchmarkSample {
+  benchmark_id: string;
+  source_dataset: string;
+  source_name: string;
+  source_record_id: string;
+  domain_sector: string;
+  size_metric: string;
+  size_value: number | null;
+  actual_effort_hours: number;
+  first_estimate_hours: number | null;
+  overrun_percent: number | null;
+  duration_months: number | null;
+  complexity_tier: 'Low' | 'Medium' | 'High';
+  implied_cost_usd_mena: number;
+  implied_cost_usd_na: number;
+  doi: string;
+  source_url: string;
+  license: string;
+}
+
+export interface RequirementBenchmarkSample {
+  req_id: string;
+  project_id: string;
+  requirement_text: string;
+  category_code: string;
+  category_name: string;
+  is_nfr: boolean;
+  feasibility_pillar: string;
+  source_dataset: string;
+  doi: string;
+  license: string;
+  source_url: string;
+}
+
+export interface BenchmarkResponse<T> {
+  dataset: 'effort' | 'requirements';
+  total_records: number;
+  filtered_count: number;
+  filter_distribution: Record<string, number>;
+  samples: T[];
+}
+
+export interface ExternalResourceRef {
+  name: string;
+  provider: string;
+  license: string;
+  url: string;
+  usage: string;
+  import_hint: string;
+}
+
+export interface DatasetCatalog {
+  generated_at: string;
+  summary: {
+    total_empirical_projects: number;
+    total_empirical_requirements: number;
+    total_synthetic_feasibility_cases: number;
+    total_all_records: number;
+    empirical_source_count: number;
+  };
+  datasets: Array<{
+    id: string;
+    title: string;
+    provenance: string;
+    total_records: number;
+    sources_count: number;
+    median_effort_hours?: number;
+    p75_effort_hours?: number;
+    sources?: Record<
+      string,
+      {
+        name: string;
+        rows: number;
+        median_effort_hours: number;
+        p75_effort_hours: number;
+        doi: string;
+        citation: string;
+        url: string;
+        license: string;
+        notes: string;
+        empirical_overrun_rate_percent?: number;
+      }
+    >;
+    stats?: {
+      name: string;
+      rows: number;
+      functional_count: number;
+      nfr_count: number;
+      doi: string;
+      citation: string;
+      url: string;
+      license: string;
+      notes: string;
+    };
+  }>;
+  external_resources: ExternalResourceRef[];
+}
+
 export interface AuditEventItem {
   id: string;
   timestamp: string;
@@ -635,7 +733,50 @@ export class ApiService {
     );
   }
 
-  getDatasetDownloadUrl(format: 'csv' | 'jsonl'): string {
-    return `${this.apiBase}/dataset/download?format=${format}`;
+  async getDatasetCatalog(): Promise<DatasetCatalog> {
+    return firstValueFrom(
+      this.http.get<DatasetCatalog>(`${this.apiBase}/dataset/catalog`),
+    );
+  }
+
+  async getEffortBenchmarks(
+    source?: string,
+    limit = 50,
+  ): Promise<BenchmarkResponse<EffortBenchmarkSample>> {
+    const params = new URLSearchParams();
+    params.set('dataset', 'effort');
+    params.set('limit', String(limit));
+    if (source && source !== 'all') {
+      params.set('source', source);
+    }
+    return firstValueFrom(
+      this.http.get<BenchmarkResponse<EffortBenchmarkSample>>(
+        `${this.apiBase}/dataset/benchmarks?${params.toString()}`,
+      ),
+    );
+  }
+
+  async getRequirementBenchmarks(
+    category?: string,
+    limit = 50,
+  ): Promise<BenchmarkResponse<RequirementBenchmarkSample>> {
+    const params = new URLSearchParams();
+    params.set('dataset', 'requirements');
+    params.set('limit', String(limit));
+    if (category && category !== 'all') {
+      params.set('category', category);
+    }
+    return firstValueFrom(
+      this.http.get<BenchmarkResponse<RequirementBenchmarkSample>>(
+        `${this.apiBase}/dataset/benchmarks?${params.toString()}`,
+      ),
+    );
+  }
+
+  getDatasetDownloadUrl(
+    format: 'csv' | 'jsonl',
+    dataset: 'feasibility' | 'effort' | 'requirements' = 'feasibility',
+  ): string {
+    return `${this.apiBase}/dataset/download?dataset=${dataset}&format=${format}`;
   }
 }

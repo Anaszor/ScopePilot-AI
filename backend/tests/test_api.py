@@ -347,3 +347,35 @@ async def test_ownership_isolation_idor_and_api_security_headers() -> None:
         assert (await client.get(f"/api/sessions/{sess_a}", headers=owner_a_headers)).status_code == 404
 
 
+@pytest.mark.asyncio
+async def test_empirical_benchmark_catalog_and_downloads() -> None:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        cat_res = await client.get("/api/dataset/catalog")
+        assert cat_res.status_code == 200
+        cat = cat_res.json()
+        assert cat["summary"]["total_empirical_projects"] >= 1000
+        assert cat["summary"]["total_empirical_requirements"] == 969
+        assert cat["summary"]["empirical_source_count"] == 10
+
+        eff_res = await client.get("/api/dataset/benchmarks?dataset=effort&source=kitchenham&limit=20")
+        assert eff_res.status_code == 200
+        eff = eff_res.json()
+        assert eff["total_records"] >= 1000
+        assert eff["filtered_count"] == 145
+        assert len(eff["samples"]) == 20
+        assert all(s["source_dataset"] == "kitchenham" for s in eff["samples"])
+
+        req_res = await client.get("/api/dataset/benchmarks?dataset=requirements&category=Security&limit=15")
+        assert req_res.status_code == 200
+        req = req_res.json()
+        assert req["total_records"] == 969
+        assert req["filtered_count"] == 125
+        assert all(s["category_name"] == "Security" for s in req["samples"])
+
+        eff_csv = await client.get("/api/dataset/download?dataset=effort&format=csv")
+        assert eff_csv.status_code == 200
+        assert "actual_effort_hours" in eff_csv.text.splitlines()[0]
+
+        req_jsonl = await client.get("/api/dataset/download?dataset=requirements&format=jsonl")
+        assert req_jsonl.status_code == 200
+        assert "PROMISE-0001" in req_jsonl.text.splitlines()[0]

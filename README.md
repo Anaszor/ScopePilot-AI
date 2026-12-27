@@ -213,15 +213,17 @@ npm start
 | `GET` | `/api/health` | Checks Database, Qdrant, FastMCP, active LLM provider, and embedding backend |
 | `POST` | `/api/chat` | SSE stream (`session`, `trace`, `message`, `clarification`, `proposal`, `done`, `error`) driving the 6-agent LangGraph pipeline |
 | `POST` | `/api/llm/test` | Validates user-provided Gemini, OpenAI, Anthropic, or Ollama credentials over HTTPS headers |
-| `GET` | `/api/sessions` | Lists recent advisory sessions |
-| `GET` | `/api/sessions/{session_id}` | Returns full session messages, discovery context, and latest proposal |
-| `GET` | `/api/proposals` | Lists persisted executive proposals |
-| `GET` | `/api/proposals/{proposal_id}` | Fetches full `ProposalReport` JSON |
+| `GET` | `/api/sessions` | Lists caller-owned advisory sessions (IDOR-isolated; Admins see all) |
+| `GET` / `DELETE` | `/api/sessions/{session_id}` | Reads or deletes a caller-owned session, messages, and latest proposal |
+| `GET` | `/api/proposals` | Lists caller-owned persisted executive proposals |
+| `GET` / `DELETE` | `/api/proposals/{proposal_id}` | Fetches or deletes a caller-owned `ProposalReport` |
 | `POST` | `/api/proposals/{proposal_id}/sensitivity` | Recalculates deterministic What-If ROI, payback, and 36-month cashflow curve via MCP |
-| `GET` | `/api/proposals/{proposal_id}/export?format=pdf\|xlsx\|json` | Downloads Executive PDF, 7-sheet Excel workbook, or JSON |
-| `GET` | `/api/dataset/summary` | Returns 1,200-row dataset distribution & filtered samples (`?verdict=No-Go&domain=...`) |
-| `GET` | `/api/dataset/download?format=csv\|jsonl` | Downloads the complete 1,200-row feasibility dataset |
-| `GET` / `PUT` | `/api/settings/defaults`, `/api/admin/*` | Workspace defaults, RBAC user roles, and SQL rate-card admin controls (Firebase ID token protected) |
+| `GET` | `/api/proposals/{proposal_id}/export?format=pdf\|xlsx\|json` | Downloads Executive PDF, 7-sheet Excel workbook, or JSON (ownership verified) |
+| `GET` | `/api/dataset/catalog` | Returns the machine-readable manifest of all **3,199 bundled records**, DOIs, citations & external resources |
+| `GET` | `/api/dataset/benchmarks?dataset=effort\|requirements` | Queries **1,030 real PROMISE/SEACRAFT historical projects** and **969 PROMISE_exp requirements** |
+| `GET` | `/api/dataset/summary` | Returns 1,200-row feasibility dataset distribution & filtered samples (`?verdict=No-Go&domain=...`) |
+| `GET` | `/api/dataset/download?dataset=feasibility\|effort\|requirements&format=csv\|jsonl` | Downloads any bundled dataset (feasibility, real effort benchmarks, or real requirements) as CSV or JSONL |
+| `GET` / `PUT` | `/api/settings/defaults`, `/api/admin/*`, `/api/admin/audit-log` | Workspace defaults, RBAC user roles, SQL rate-card editor, and live Security Audit Log (Admin only) |
 
 ---
 
@@ -237,18 +239,28 @@ npm start
 
 ---
 
-## Dataset & PyTorch LoRA Fine-Tuning (`ml_training/`)
+## Empirical Benchmarks, Evidence & PyTorch LoRA (`docs/DATASETS_AND_EVIDENCE.md` & `ml_training/`)
 
-The pre-generated 1,200-row dataset is included in [`ml_training/dataset/`](ml_training/dataset/) (`scopepilot_feasibility_dataset.csv` and `scopepilot_feasibility_dataset.jsonl`). Regenerate or fine-tune with:
+ScopePilot AI ships with **3,199 verified benchmark records** backed by **10 peer-reviewed open-access PROMISE / SEACRAFT research datasets** plus a **1,200-row deterministic feasibility suite**. See [**`docs/DATASETS_AND_EVIDENCE.md`**](docs/DATASETS_AND_EVIDENCE.md) for full academic DOIs, statistical summaries, licenses, and external Kaggle / Stack Overflow Developer Survey resources.
+
+| Bundled Corpus | Records | Provenance |
+|---|---|---|
+| **Empirical Software Effort Benchmarks** (`China` 499 · `Kitchenham/CSC` 145 · `NASA93` 93 · `Desharnais` 81 · `COCOMO81` 63 · `Maxwell` 62 · `Miyazaki94` 48 · `Albrecht` 24 · `Kemerer` 15) | **1,030** | Real Peer-Reviewed Research Data (Zenodo DOIs & PROMISE) |
+| **Software Requirements & NFR Corpus** (`PROMISE_exp`: 444 Functional + 525 Non-Functional across 11 NFR classes) | **969** | Real Peer-Reviewed Research Data (SBES 2019 · CC BY-SA 3.0) |
+| **ScopePilot Feasibility Scenarios** (`450 Go` · `402 Conditional Go` · `348 No-Go`) | **1,200** | Deterministic Engine Synthetic Corpus |
 
 ```bash
-# 1. Regenerate 1,200 stratified Go / Conditional Go / No-Go records (CSV + JSONL)
+# 1. Re-run empirical PROMISE/SEACRAFT benchmark ingestion (produces CSV, JSONL & dataset_catalog.json)
+python ml_training/dataset/ingest_benchmarks.py
+
+# 2. Optional: Import locally downloaded Kaggle Risk or Stack Overflow Survey CSVs
+python ml_training/dataset/ingest_benchmarks.py --import-kaggle-csv /path/to/file.csv --kind risk
+
+# 3. Regenerate 1,200 stratified Go / Conditional Go / No-Go records (CSV + JSONL)
 python ml_training/dataset/generate_dataset.py --count 1200
 
-# 2. Fine-tune dual-head LoRA classifier (DistilBERT or DeBERTa-v3-small)
+# 4. Fine-tune dual-head LoRA classifier (DistilBERT or DeBERTa-v3-small) & evaluate
 python ml_training/train_lora.py --model-name distilbert-base-uncased --epochs 4
-
-# 3. Evaluate Accuracy & Macro-F1 vs. zero-shot baseline
 python ml_training/evaluate.py
 ```
 

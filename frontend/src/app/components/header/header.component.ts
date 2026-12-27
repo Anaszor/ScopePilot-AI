@@ -6,10 +6,14 @@ import {
   AdminUserItem,
   ApiService,
   AuditEventItem,
+  BenchmarkResponse,
+  DatasetCatalog,
   DatasetSample,
   DatasetSummary,
+  EffortBenchmarkSample,
   LlmProviderOption,
   RateCardItem,
+  RequirementBenchmarkSample,
   WorkspaceDefaults,
 } from '../../services/api.service';
 import { FirebaseService, RbacRole } from '../../services/firebase.service';
@@ -547,23 +551,23 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
       </div>
     }
 
-    <!-- Feasibility Dataset Explorer & Download Modal -->
+    <!-- Empirical Benchmarks & Feasibility Dataset Explorer Modal -->
     @if (api.showDatasetModal()) {
       <div
         class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-[3px] p-0 sm:p-4"
         (click)="api.showDatasetModal.set(false)"
       >
         <div
-          class="w-full sm:max-w-4xl rounded-t-2xl sm:rounded-2xl bg-[var(--sp-surface)] border border-[var(--sp-border-strong)] shadow-2xl p-5 space-y-4 max-h-[90dvh] flex flex-col overflow-hidden"
+          class="w-full sm:max-w-5xl rounded-t-2xl sm:rounded-2xl bg-[var(--sp-surface)] border border-[var(--sp-border-strong)] shadow-2xl p-5 space-y-4 max-h-[90dvh] flex flex-col overflow-hidden"
           (click)="$event.stopPropagation()"
         >
           <div class="flex items-start justify-between gap-3 shrink-0">
             <div>
               <h2 class="text-sm font-bold text-[var(--sp-text)]">
-                ScopePilot Feasibility Dataset (1,200 Ground-Truth Cases)
+                Empirical Benchmarks &amp; Dataset Explorer ({{ datasetCatalog()?.summary?.total_all_records ?? 3199 }} Records)
               </h2>
               <p class="text-xs text-[var(--sp-text-muted)] mt-0.5">
-                Deterministic Go, Conditional Go, and No-Go project briefs across 12 industries &amp; 5 regions—ready for ML fine-tuning, evaluation, or one-click testing in chat.
+                10 peer-reviewed PROMISE / SEACRAFT research datasets (1,030 real IT projects + 969 software requirements) plus 1,200 deterministic feasibility cases.
               </p>
             </div>
             <button
@@ -576,145 +580,486 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
             </button>
           </div>
 
-          @if (datasetSummary(); as ds) {
-            <!-- Verdict Breakdown & Download Bar -->
-            <div class="flex flex-wrap items-center justify-between gap-3 shrink-0">
-              <div class="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  class="rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition"
-                  [ngClass]="
-                    datasetVerdictFilter === 'all'
-                      ? 'bg-ink-900 text-white border-ink-900 dark:bg-emerald-600 dark:border-emerald-600'
-                      : 'bg-[var(--sp-surface-2)] text-[var(--sp-text-2)] border-[var(--sp-border)]'
-                  "
-                  (click)="filterDataset('all')"
-                >
-                  All ({{ ds.total_records }})
-                </button>
-                <button
-                  type="button"
-                  class="rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition"
-                  [ngClass]="
-                    datasetVerdictFilter === 'Go'
-                      ? 'bg-emerald-600 text-white border-emerald-600'
-                      : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
-                  "
-                  (click)="filterDataset('Go')"
-                >
-                  Go ({{ ds.verdict_distribution['Go'] || 0 }})
-                </button>
-                <button
-                  type="button"
-                  class="rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition"
-                  [ngClass]="
-                    datasetVerdictFilter === 'Conditional Go'
-                      ? 'bg-amber-600 text-white border-amber-600'
-                      : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25'
-                  "
-                  (click)="filterDataset('Conditional Go')"
-                >
-                  Conditional Go ({{ ds.verdict_distribution['Conditional Go'] || 0 }})
-                </button>
-                <button
-                  type="button"
-                  class="rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition"
-                  [ngClass]="
-                    datasetVerdictFilter === 'No-Go'
-                      ? 'bg-rose-600 text-white border-rose-600'
-                      : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25'
-                  "
-                  (click)="filterDataset('No-Go')"
-                >
-                  No-Go ({{ ds.verdict_distribution['No-Go'] || 0 }})
-                </button>
-              </div>
+          <!-- Top-Level Dataset Tabs -->
+          <div class="flex flex-wrap items-center gap-1.5 border-b border-[var(--sp-border)] pb-2.5 shrink-0">
+            <button
+              type="button"
+              class="rounded-lg px-3 py-1.5 text-xs font-semibold transition"
+              [ngClass]="
+                datasetTab() === 'effort'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'bg-[var(--sp-surface-2)] text-[var(--sp-text-2)] hover:text-[var(--sp-text)]'
+              "
+              (click)="switchDatasetTab('effort')"
+            >
+              Real Effort Benchmarks ({{ datasetCatalog()?.summary?.total_empirical_projects ?? 1030 }})
+            </button>
+            <button
+              type="button"
+              class="rounded-lg px-3 py-1.5 text-xs font-semibold transition"
+              [ngClass]="
+                datasetTab() === 'requirements'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'bg-[var(--sp-surface-2)] text-[var(--sp-text-2)] hover:text-[var(--sp-text)]'
+              "
+              (click)="switchDatasetTab('requirements')"
+            >
+              Real Requirements ({{ datasetCatalog()?.summary?.total_empirical_requirements ?? 969 }})
+            </button>
+            <button
+              type="button"
+              class="rounded-lg px-3 py-1.5 text-xs font-semibold transition"
+              [ngClass]="
+                datasetTab() === 'feasibility'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'bg-[var(--sp-surface-2)] text-[var(--sp-text-2)] hover:text-[var(--sp-text)]'
+              "
+              (click)="switchDatasetTab('feasibility')"
+            >
+              Feasibility Cases ({{ datasetCatalog()?.summary?.total_synthetic_feasibility_cases ?? 1200 }})
+            </button>
+            <button
+              type="button"
+              class="rounded-lg px-3 py-1.5 text-xs font-semibold transition"
+              [ngClass]="
+                datasetTab() === 'sources'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'bg-[var(--sp-surface-2)] text-[var(--sp-text-2)] hover:text-[var(--sp-text)]'
+              "
+              (click)="switchDatasetTab('sources')"
+            >
+              Sources, DOIs &amp; Kaggle
+            </button>
+          </div>
 
-              <div class="flex items-center gap-2">
-                <a
-                  [href]="api.getDatasetDownloadUrl('csv')"
-                  download="scopepilot_feasibility_dataset.csv"
-                  class="sp-btn-accent px-3 py-1.5 text-[11px]"
-                >
-                  Download CSV
-                </a>
-                <a
-                  [href]="api.getDatasetDownloadUrl('jsonl')"
-                  download="scopepilot_feasibility_dataset.jsonl"
-                  class="sp-btn-secondary px-3 py-1.5 text-[11px]"
-                >
-                  Download JSONL
-                </a>
-              </div>
-            </div>
-
-            <!-- Preview Table -->
-            <div class="flex-1 overflow-y-auto border border-[var(--sp-border)] rounded-xl">
-              <table class="w-full text-left border-collapse text-xs">
-                <thead class="sticky top-0 bg-[var(--sp-surface-2)] border-b border-[var(--sp-border)] text-[10.5px] uppercase tracking-wider text-[var(--sp-text-muted)]">
-                  <tr>
-                    <th class="py-2 px-3 font-semibold">ID / Domain</th>
-                    <th class="py-2 px-3 font-semibold">Project Brief</th>
-                    <th class="py-2 px-3 font-semibold text-right">Budget vs CapEx</th>
-                    <th class="py-2 px-3 font-semibold text-right">ROI / Score</th>
-                    <th class="py-2 px-3 font-semibold">Verdict</th>
-                    <th class="py-2 px-3 font-semibold text-right">Test</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-[var(--sp-border)]">
-                  @for (row of ds.samples; track row.id) {
-                    <tr class="hover:bg-[var(--sp-surface-2)]/60 transition">
-                      <td class="py-2.5 px-3 align-top whitespace-nowrap">
-                        <div class="font-mono font-bold text-[var(--sp-text)]">{{ row.id }}</div>
-                        <div class="text-[10.5px] text-[var(--sp-text-muted)] capitalize">
-                          {{ row.domain.replace('_', ' ') }} · {{ row.region }}
-                        </div>
-                      </td>
-                      <td class="py-2.5 px-3 align-top text-[11px] text-[var(--sp-text-2)] max-w-sm">
-                        <p class="line-clamp-2 leading-snug">{{ row.text }}</p>
-                      </td>
-                      <td class="py-2.5 px-3 align-top text-right font-mono text-[11px] whitespace-nowrap sp-tabular">
-                        <div class="text-[var(--sp-text)]">{{ theme.formatMoney(row.stated_budget_usd) }}</div>
-                        <div class="text-[10px] text-[var(--sp-text-muted)]">vs {{ theme.formatMoney(row.estimated_capex_usd) }}</div>
-                      </td>
-                      <td class="py-2.5 px-3 align-top text-right font-mono text-[11px] whitespace-nowrap sp-tabular">
-                        <div [ngClass]="row.roi_percent >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'">
-                          {{ row.roi_percent }}%
-                        </div>
-                        <div class="text-[10px] text-[var(--sp-text-muted)]">{{ row.overall_score }}/100</div>
-                      </td>
-                      <td class="py-2.5 px-3 align-top whitespace-nowrap">
-                        <span
-                          class="rounded-md px-2 py-0.5 text-[10px] font-bold uppercase"
-                          [ngClass]="
-                            row.verdict === 'Go'
-                              ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25'
-                              : row.verdict === 'Conditional Go'
-                                ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/25'
-                                : 'bg-rose-500/12 text-rose-700 dark:text-rose-300 border border-rose-500/25'
-                          "
-                        >
-                          {{ row.verdict }}
-                        </span>
-                      </td>
-                      <td class="py-2.5 px-3 align-top text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          class="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
-                          (click)="runDatasetSample(row)"
-                        >
-                          Run →
-                        </button>
-                      </td>
-                    </tr>
+          <!-- TAB 1: Real PROMISE/SEACRAFT Effort Benchmarks -->
+          @if (datasetTab() === 'effort') {
+            @if (effortData(); as eff) {
+              <div class="flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    class="rounded-lg px-2 py-1 text-[11px] font-semibold border transition"
+                    [ngClass]="
+                      effortSourceFilter === 'all'
+                        ? 'bg-ink-900 text-white border-ink-900 dark:bg-emerald-600 dark:border-emerald-600'
+                        : 'bg-[var(--sp-surface-2)] text-[var(--sp-text-2)] border-[var(--sp-border)]'
+                    "
+                    (click)="filterEffortBenchmarks('all')"
+                  >
+                    All ({{ eff.total_records }})
+                  </button>
+                  @for (entry of objectEntries(eff.filter_distribution); track entry[0]) {
+                    <button
+                      type="button"
+                      class="rounded-lg px-2 py-1 text-[11px] font-semibold border transition uppercase"
+                      [ngClass]="
+                        effortSourceFilter === entry[0]
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-[var(--sp-surface-2)] text-[var(--sp-text-2)] border-[var(--sp-border)]'
+                      "
+                      (click)="filterEffortBenchmarks(entry[0])"
+                    >
+                      {{ entry[0] }} ({{ entry[1] }})
+                    </button>
                   }
-                </tbody>
-              </table>
-            </div>
-          } @else {
-            <div class="py-10 text-center text-xs text-[var(--sp-text-muted)]">
-              Loading feasibility dataset...
-            </div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <a
+                    [href]="api.getDatasetDownloadUrl('csv', 'effort')"
+                    download="scopepilot_promise_effort_benchmarks.csv"
+                    class="sp-btn-accent px-3 py-1.5 text-[11px]"
+                  >
+                    CSV
+                  </a>
+                  <a
+                    [href]="api.getDatasetDownloadUrl('jsonl', 'effort')"
+                    download="scopepilot_promise_effort_benchmarks.jsonl"
+                    class="sp-btn-secondary px-3 py-1.5 text-[11px]"
+                  >
+                    JSONL
+                  </a>
+                </div>
+              </div>
+
+              <div class="flex-1 overflow-y-auto border border-[var(--sp-border)] rounded-xl">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead class="sticky top-0 bg-[var(--sp-surface-2)] border-b border-[var(--sp-border)] text-[10.5px] uppercase tracking-wider text-[var(--sp-text-muted)]">
+                    <tr>
+                      <th class="py-2 px-3 font-semibold">Source / ID</th>
+                      <th class="py-2 px-3 font-semibold">Sector &amp; Size</th>
+                      <th class="py-2 px-3 font-semibold text-right">Actual Effort</th>
+                      <th class="py-2 px-3 font-semibold text-right">Overrun / Dur.</th>
+                      <th class="py-2 px-3 font-semibold text-right">Implied Cost (MENA / NA)</th>
+                      <th class="py-2 px-3 font-semibold">DOI</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-[var(--sp-border)]">
+                    @for (row of eff.samples; track row.benchmark_id) {
+                      <tr class="hover:bg-[var(--sp-surface-2)]/60 transition">
+                        <td class="py-2 px-3 align-top whitespace-nowrap">
+                          <div class="font-mono font-bold text-[var(--sp-text)]">{{ row.benchmark_id }}</div>
+                          <div class="text-[10px] uppercase font-semibold text-emerald-700 dark:text-emerald-400">
+                            {{ row.source_dataset }}
+                          </div>
+                        </td>
+                        <td class="py-2 px-3 align-top">
+                          <div class="text-[11px] font-medium text-[var(--sp-text)]">{{ row.domain_sector }}</div>
+                          <div class="text-[10px] text-[var(--sp-text-muted)]">
+                            {{ row.size_value !== null ? row.size_value + ' ' + row.size_metric : row.size_metric }} · {{ row.complexity_tier }}
+                          </div>
+                        </td>
+                        <td class="py-2 px-3 align-top text-right font-mono text-[11px] sp-tabular whitespace-nowrap">
+                          <div class="font-semibold text-[var(--sp-text)]">{{ row.actual_effort_hours | number: '1.0-0' }} hrs</div>
+                          @if (row.first_estimate_hours !== null) {
+                            <div class="text-[10px] text-[var(--sp-text-muted)]">est {{ row.first_estimate_hours | number: '1.0-0' }}h</div>
+                          }
+                        </td>
+                        <td class="py-2 px-3 align-top text-right font-mono text-[11px] sp-tabular whitespace-nowrap">
+                          @if (row.overrun_percent !== null) {
+                            <div [ngClass]="row.overrun_percent > 0 ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-emerald-600 dark:text-emerald-400'">
+                              {{ row.overrun_percent > 0 ? '+' : '' }}{{ row.overrun_percent }}%
+                            </div>
+                          } @else {
+                            <div class="text-[var(--sp-text-muted)]">—</div>
+                          }
+                          <div class="text-[10px] text-[var(--sp-text-muted)]">
+                            {{ row.duration_months !== null ? row.duration_months + ' mo' : '' }}
+                          </div>
+                        </td>
+                        <td class="py-2 px-3 align-top text-right font-mono text-[11px] sp-tabular whitespace-nowrap">
+                          <div class="text-[var(--sp-text)]">{{ theme.formatMoney(row.implied_cost_usd_mena) }}</div>
+                          <div class="text-[10px] text-[var(--sp-text-muted)]">NA {{ theme.formatMoney(row.implied_cost_usd_na) }}</div>
+                        </td>
+                        <td class="py-2 px-3 align-top whitespace-nowrap">
+                          <a
+                            [href]="row.source_url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="text-[10.5px] font-mono text-emerald-700 dark:text-emerald-400 hover:underline"
+                          >
+                            {{ row.doi }} ↗
+                          </a>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <div class="py-10 text-center text-xs text-[var(--sp-text-muted)]">
+                Loading empirical PROMISE effort benchmarks...
+              </div>
+            }
+          }
+
+          <!-- TAB 2: Real PROMISE_exp Requirements & NFR Corpus -->
+          @if (datasetTab() === 'requirements') {
+            @if (requirementsData(); as reqs) {
+              <div class="flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    class="rounded-lg px-2 py-1 text-[11px] font-semibold border transition"
+                    [ngClass]="
+                      reqCategoryFilter === 'all'
+                        ? 'bg-ink-900 text-white border-ink-900 dark:bg-emerald-600 dark:border-emerald-600'
+                        : 'bg-[var(--sp-surface-2)] text-[var(--sp-text-2)] border-[var(--sp-border)]'
+                    "
+                    (click)="filterRequirementBenchmarks('all')"
+                  >
+                    All ({{ reqs.total_records }})
+                  </button>
+                  @for (entry of objectEntries(reqs.filter_distribution); track entry[0]) {
+                    <button
+                      type="button"
+                      class="rounded-lg px-2 py-1 text-[11px] font-semibold border transition"
+                      [ngClass]="
+                        reqCategoryFilter === entry[0]
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-[var(--sp-surface-2)] text-[var(--sp-text-2)] border-[var(--sp-border)]'
+                      "
+                      (click)="filterRequirementBenchmarks(entry[0])"
+                    >
+                      {{ entry[0] }} ({{ entry[1] }})
+                    </button>
+                  }
+                </div>
+                <div class="flex items-center gap-2">
+                  <a
+                    [href]="api.getDatasetDownloadUrl('csv', 'requirements')"
+                    download="scopepilot_promise_exp_requirements.csv"
+                    class="sp-btn-accent px-3 py-1.5 text-[11px]"
+                  >
+                    CSV
+                  </a>
+                  <a
+                    [href]="api.getDatasetDownloadUrl('jsonl', 'requirements')"
+                    download="scopepilot_promise_exp_requirements.jsonl"
+                    class="sp-btn-secondary px-3 py-1.5 text-[11px]"
+                  >
+                    JSONL
+                  </a>
+                </div>
+              </div>
+
+              <div class="flex-1 overflow-y-auto border border-[var(--sp-border)] rounded-xl">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead class="sticky top-0 bg-[var(--sp-surface-2)] border-b border-[var(--sp-border)] text-[10.5px] uppercase tracking-wider text-[var(--sp-text-muted)]">
+                    <tr>
+                      <th class="py-2 px-3 font-semibold">ID</th>
+                      <th class="py-2 px-3 font-semibold">Real Software Requirement (PROMISE_exp)</th>
+                      <th class="py-2 px-3 font-semibold">Class</th>
+                      <th class="py-2 px-3 font-semibold">Feasibility Pillar</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-[var(--sp-border)]">
+                    @for (row of reqs.samples; track row.req_id) {
+                      <tr class="hover:bg-[var(--sp-surface-2)]/60 transition">
+                        <td class="py-2 px-3 align-top font-mono text-[11px] whitespace-nowrap text-[var(--sp-text)]">
+                          <div>{{ row.req_id }}</div>
+                          <div class="text-[10px] text-[var(--sp-text-muted)]">Proj #{{ row.project_id }}</div>
+                        </td>
+                        <td class="py-2 px-3 align-top text-[11.5px] text-[var(--sp-text-2)] leading-snug">
+                          {{ row.requirement_text }}
+                        </td>
+                        <td class="py-2 px-3 align-top whitespace-nowrap">
+                          <span
+                            class="rounded-md px-2 py-0.5 text-[10px] font-bold"
+                            [ngClass]="
+                              row.is_nfr
+                                ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/25'
+                                : 'bg-sky-500/12 text-sky-700 dark:text-sky-300 border border-sky-500/25'
+                            "
+                          >
+                            {{ row.category_name }} ({{ row.category_code }})
+                          </span>
+                        </td>
+                        <td class="py-2 px-3 align-top whitespace-nowrap text-[11px] font-medium text-[var(--sp-text)]">
+                          {{ row.feasibility_pillar }}
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <div class="py-10 text-center text-xs text-[var(--sp-text-muted)]">
+                Loading PROMISE_exp requirements corpus...
+              </div>
+            }
+          }
+
+          <!-- TAB 3: ScopePilot Feasibility Cases (1,200 Synthetic) -->
+          @if (datasetTab() === 'feasibility') {
+            @if (datasetSummary(); as ds) {
+              <div class="flex flex-wrap items-center justify-between gap-3 shrink-0">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    class="rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition"
+                    [ngClass]="
+                      datasetVerdictFilter === 'all'
+                        ? 'bg-ink-900 text-white border-ink-900 dark:bg-emerald-600 dark:border-emerald-600'
+                        : 'bg-[var(--sp-surface-2)] text-[var(--sp-text-2)] border-[var(--sp-border)]'
+                    "
+                    (click)="filterDataset('all')"
+                  >
+                    All ({{ ds.total_records }})
+                  </button>
+                  <button
+                    type="button"
+                    class="rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition"
+                    [ngClass]="
+                      datasetVerdictFilter === 'Go'
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
+                    "
+                    (click)="filterDataset('Go')"
+                  >
+                    Go ({{ ds.verdict_distribution['Go'] || 0 }})
+                  </button>
+                  <button
+                    type="button"
+                    class="rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition"
+                    [ngClass]="
+                      datasetVerdictFilter === 'Conditional Go'
+                        ? 'bg-amber-600 text-white border-amber-600'
+                        : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25'
+                    "
+                    (click)="filterDataset('Conditional Go')"
+                  >
+                    Conditional Go ({{ ds.verdict_distribution['Conditional Go'] || 0 }})
+                  </button>
+                  <button
+                    type="button"
+                    class="rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition"
+                    [ngClass]="
+                      datasetVerdictFilter === 'No-Go'
+                        ? 'bg-rose-600 text-white border-rose-600'
+                        : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25'
+                    "
+                    (click)="filterDataset('No-Go')"
+                  >
+                    No-Go ({{ ds.verdict_distribution['No-Go'] || 0 }})
+                  </button>
+                </div>
+
+                <div class="flex items-center gap-2">
+                  <a
+                    [href]="api.getDatasetDownloadUrl('csv', 'feasibility')"
+                    download="scopepilot_feasibility_dataset.csv"
+                    class="sp-btn-accent px-3 py-1.5 text-[11px]"
+                  >
+                    CSV
+                  </a>
+                  <a
+                    [href]="api.getDatasetDownloadUrl('jsonl', 'feasibility')"
+                    download="scopepilot_feasibility_dataset.jsonl"
+                    class="sp-btn-secondary px-3 py-1.5 text-[11px]"
+                  >
+                    JSONL
+                  </a>
+                </div>
+              </div>
+
+              <div class="flex-1 overflow-y-auto border border-[var(--sp-border)] rounded-xl">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead class="sticky top-0 bg-[var(--sp-surface-2)] border-b border-[var(--sp-border)] text-[10.5px] uppercase tracking-wider text-[var(--sp-text-muted)]">
+                    <tr>
+                      <th class="py-2 px-3 font-semibold">ID / Domain</th>
+                      <th class="py-2 px-3 font-semibold">Project Brief</th>
+                      <th class="py-2 px-3 font-semibold text-right">Budget vs CapEx</th>
+                      <th class="py-2 px-3 font-semibold text-right">ROI / Score</th>
+                      <th class="py-2 px-3 font-semibold">Verdict</th>
+                      <th class="py-2 px-3 font-semibold text-right">Test</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-[var(--sp-border)]">
+                    @for (row of ds.samples; track row.id) {
+                      <tr class="hover:bg-[var(--sp-surface-2)]/60 transition">
+                        <td class="py-2.5 px-3 align-top whitespace-nowrap">
+                          <div class="font-mono font-bold text-[var(--sp-text)]">{{ row.id }}</div>
+                          <div class="text-[10.5px] text-[var(--sp-text-muted)] capitalize">
+                            {{ row.domain.replace('_', ' ') }} · {{ row.region }}
+                          </div>
+                        </td>
+                        <td class="py-2.5 px-3 align-top text-[11px] text-[var(--sp-text-2)] max-w-sm">
+                          <p class="line-clamp-2 leading-snug">{{ row.text }}</p>
+                        </td>
+                        <td class="py-2.5 px-3 align-top text-right font-mono text-[11px] whitespace-nowrap sp-tabular">
+                          <div class="text-[var(--sp-text)]">{{ theme.formatMoney(row.stated_budget_usd) }}</div>
+                          <div class="text-[10px] text-[var(--sp-text-muted)]">vs {{ theme.formatMoney(row.estimated_capex_usd) }}</div>
+                        </td>
+                        <td class="py-2.5 px-3 align-top text-right font-mono text-[11px] whitespace-nowrap sp-tabular">
+                          <div [ngClass]="row.roi_percent >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'">
+                            {{ row.roi_percent }}%
+                          </div>
+                          <div class="text-[10px] text-[var(--sp-text-muted)]">{{ row.overall_score }}/100</div>
+                        </td>
+                        <td class="py-2.5 px-3 align-top whitespace-nowrap">
+                          <span
+                            class="rounded-md px-2 py-0.5 text-[10px] font-bold uppercase"
+                            [ngClass]="
+                              row.verdict === 'Go'
+                                ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25'
+                                : row.verdict === 'Conditional Go'
+                                  ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/25'
+                                  : 'bg-rose-500/12 text-rose-700 dark:text-rose-300 border border-rose-500/25'
+                            "
+                          >
+                            {{ row.verdict }}
+                          </span>
+                        </td>
+                        <td class="py-2.5 px-3 align-top text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            class="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+                            (click)="runDatasetSample(row)"
+                          >
+                            Run →
+                          </button>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <div class="py-10 text-center text-xs text-[var(--sp-text-muted)]">
+                Loading feasibility dataset...
+              </div>
+            }
+          }
+
+          <!-- TAB 4: Academic Sources, DOIs & External Kaggle / Stack Overflow Resources -->
+          @if (datasetTab() === 'sources') {
+            @if (datasetCatalog(); as cat) {
+              <div class="flex-1 overflow-y-auto space-y-4 pr-1">
+                <div class="space-y-2">
+                  <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--sp-text-muted)]">
+                    Bundled Peer-Reviewed Research Datasets (10 Sources in Repository)
+                  </h3>
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    @for (src of catalogEffortSources(); track src.doi) {
+                      <div class="rounded-xl border border-[var(--sp-border)] bg-[var(--sp-surface-2)]/50 p-3 space-y-1">
+                        <div class="flex items-start justify-between gap-2">
+                          <div class="text-xs font-bold text-[var(--sp-text)]">{{ src.name }}</div>
+                          <span class="shrink-0 rounded-md bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 px-1.5 py-0.5 text-[10px] font-mono font-semibold">
+                            {{ src.rows }} projects
+                          </span>
+                        </div>
+                        <p class="text-[11px] text-[var(--sp-text-2)] leading-snug">{{ src.citation }}</p>
+                        <div class="flex flex-wrap items-center gap-2 pt-1 text-[10.5px]">
+                          <a
+                            [href]="src.url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="font-mono text-emerald-700 dark:text-emerald-400 hover:underline"
+                          >
+                            DOI: {{ src.doi }} ↗
+                          </a>
+                          <span class="text-[var(--sp-text-muted)]">· {{ src.license }}</span>
+                        </div>
+                      </div>
+                    }
+                  </div>
+                </div>
+
+                <div class="space-y-2">
+                  <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--sp-text-muted)]">
+                    External Industry &amp; Kaggle Datasets (Direct Links + 1-Command Importer)
+                  </h3>
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    @for (ext of cat.external_resources; track ext.url) {
+                      <div class="rounded-xl border border-[var(--sp-border)] bg-[var(--sp-surface-2)]/50 p-3 space-y-1">
+                        <div class="flex items-start justify-between gap-2">
+                          <a
+                            [href]="ext.url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="text-xs font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
+                          >
+                            {{ ext.name }} ↗
+                          </a>
+                          <span class="shrink-0 rounded-md bg-[var(--sp-surface)] border border-[var(--sp-border)] px-1.5 py-0.5 text-[10px] text-[var(--sp-text-muted)]">
+                            {{ ext.provider }}
+                          </span>
+                        </div>
+                        <p class="text-[11px] text-[var(--sp-text-2)] leading-snug">{{ ext.usage }}</p>
+                        <p class="text-[10px] font-mono text-[var(--sp-text-muted)] truncate" [title]="ext.import_hint">
+                          {{ ext.import_hint }}
+                        </p>
+                      </div>
+                    }
+                  </div>
+                </div>
+              </div>
+            } @else {
+              <div class="py-10 text-center text-xs text-[var(--sp-text-muted)]">
+                Loading empirical sources catalog...
+              </div>
+            }
           }
         </div>
       </div>
@@ -735,9 +1080,15 @@ export class HeaderComponent {
   readonly testing = signal<boolean>(false);
   readonly testStatus = signal<{ ok: boolean; message: string } | null>(null);
 
-  // Dataset modal state
+  // Dataset & Empirical Benchmarks modal state
+  readonly datasetTab = signal<'effort' | 'requirements' | 'feasibility' | 'sources'>('effort');
+  readonly datasetCatalog = signal<DatasetCatalog | null>(null);
   readonly datasetSummary = signal<DatasetSummary | null>(null);
+  readonly effortData = signal<BenchmarkResponse<EffortBenchmarkSample> | null>(null);
+  readonly requirementsData = signal<BenchmarkResponse<RequirementBenchmarkSample> | null>(null);
   datasetVerdictFilter = 'all';
+  effortSourceFilter = 'all';
+  reqCategoryFilter = 'all';
 
   // Admin modal state
   readonly adminTab = signal<'defaults' | 'rates' | 'users' | 'audit'>('defaults');
@@ -764,9 +1115,97 @@ export class HeaderComponent {
     }
   }
 
+  objectEntries(record: Record<string, number>): Array<[string, number]> {
+    return Object.entries(record);
+  }
+
+  catalogEffortSources(): Array<{
+    name: string;
+    rows: number;
+    doi: string;
+    citation: string;
+    url: string;
+    license: string;
+  }> {
+    const cat = this.datasetCatalog();
+    if (!cat) {
+      return [];
+    }
+    const items: Array<{
+      name: string;
+      rows: number;
+      doi: string;
+      citation: string;
+      url: string;
+      license: string;
+    }> = [];
+    const effortDs = cat.datasets.find((d) => d.id === 'effort');
+    if (effortDs?.sources) {
+      for (const src of Object.values(effortDs.sources)) {
+        items.push({
+          name: src.name,
+          rows: src.rows,
+          doi: src.doi,
+          citation: src.citation,
+          url: src.url,
+          license: src.license,
+        });
+      }
+    }
+    const reqDs = cat.datasets.find((d) => d.id === 'requirements');
+    if (reqDs?.stats) {
+      items.push({
+        name: reqDs.stats.name,
+        rows: reqDs.stats.rows,
+        doi: reqDs.stats.doi,
+        citation: reqDs.stats.citation,
+        url: reqDs.stats.url,
+        license: reqDs.stats.license,
+      });
+    }
+    return items;
+  }
+
   async openDatasetModal(): Promise<void> {
     this.api.showDatasetModal.set(true);
-    await this.filterDataset(this.datasetVerdictFilter);
+    try {
+      const catalog = await this.api.getDatasetCatalog();
+      this.datasetCatalog.set(catalog);
+    } catch {
+      this.datasetCatalog.set(null);
+    }
+    await this.switchDatasetTab(this.datasetTab());
+  }
+
+  async switchDatasetTab(tab: 'effort' | 'requirements' | 'feasibility' | 'sources'): Promise<void> {
+    this.datasetTab.set(tab);
+    if (tab === 'effort' && !this.effortData()) {
+      await this.filterEffortBenchmarks(this.effortSourceFilter);
+    } else if (tab === 'requirements' && !this.requirementsData()) {
+      await this.filterRequirementBenchmarks(this.reqCategoryFilter);
+    } else if (tab === 'feasibility' && !this.datasetSummary()) {
+      await this.filterDataset(this.datasetVerdictFilter);
+    }
+  }
+
+  async filterEffortBenchmarks(source: string): Promise<void> {
+    this.effortSourceFilter = source;
+    try {
+      const res = await this.api.getEffortBenchmarks(source, 60);
+      this.effortData.set(res);
+    } catch {
+      this.effortData.set(null);
+    }
+  }
+
+  async filterRequirementBenchmarks(category: string): Promise<void> {
+    this.reqCategoryFilter = category;
+    try {
+      const res = await this.api.getRequirementBenchmarks(category, 60);
+      this.requirementsData.set(res);
+    } catch {
+      this.requirementsData.set(null);
+    }
   }
 
   async filterDataset(verdict: string): Promise<void> {

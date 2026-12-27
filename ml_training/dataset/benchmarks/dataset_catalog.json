@@ -1,0 +1,265 @@
+{
+  "generated_at": "2026-12-27T12:03:19.515495+00:00",
+  "summary": {
+    "total_empirical_projects": 1030,
+    "total_empirical_requirements": 969,
+    "total_synthetic_feasibility_cases": 1200,
+    "total_all_records": 3199,
+    "empirical_source_count": 10
+  },
+  "datasets": [
+    {
+      "id": "effort",
+      "title": "Empirical Software Effort Benchmarks (PROMISE / SEACRAFT)",
+      "provenance": "Real Peer-Reviewed Research Data",
+      "total_records": 1030,
+      "sources_count": 9,
+      "median_effort_hours": 2971.5,
+      "p75_effort_hours": 8232.0,
+      "p90_effort_hours": 29184.0,
+      "complexity_distribution": {
+        "Medium": 440,
+        "Low": 325,
+        "High": 265
+      },
+      "files": {
+        "csv": "benchmarks/effort_benchmarks.csv",
+        "jsonl": "benchmarks/effort_benchmarks.jsonl"
+      },
+      "sources": {
+        "china": {
+          "name": "PROMISE China (IFPUG Function Points)",
+          "rows": 499,
+          "effort_unit": "person-hours",
+          "median_effort_hours": 1829.0,
+          "p75_effort_hours": 3853.0,
+          "min_effort_hours": 26.0,
+          "max_effort_hours": 54620.0,
+          "doi": "10.5281/zenodo.268446",
+          "citation": "Yun, S. & Menzies, T. (2010). China Software Effort Estimation Dataset. PROMISE / SEACRAFT Repository.",
+          "url": "https://zenodo.org/records/268446",
+          "license": "CC BY 4.0 / PROMISE Open Research",
+          "notes": "499 real Chinese commercial software projects measured in Adjusted Function Points, Duration (months), and Actual Effort (hours)."
+        },
+        "kitchenham": {
+          "name": "PROMISE Kitchenham (CSC Enterprise IT + Initial Estimates)",
+          "rows": 145,
+          "effort_unit": "person-hours",
+          "median_effort_hours": 1557.0,
+          "p75_effort_hours": 2895.0,
+          "min_effort_hours": 219.0,
+          "max_effort_hours": 113930.0,
+          "doi": "10.5281/zenodo.268457",
+          "citation": "Kitchenham, B., Pfleeger, S. L., McColl, B., & Eagan, S. (2002/2005). An empirical study of maintenance and development estimation accuracy. JSS 74(1), 57-77.",
+          "url": "https://zenodo.org/records/268457",
+          "license": "CC BY 4.0 / PROMISE Open Research",
+          "notes": "145 real CSC enterprise projects containing both First Estimate and Actual Effort (empirical overrun benchmark).",
+          "empirical_overrun_rate_percent": 33.8,
+          "median_overrun_percent": -2.7
+        },
+        "nasa93": {
+          "name": "PROMISE NASA93 (COCOMO Flight & Ground Systems)",
+          "rows": 93,
+          "effort_unit": "person-months (152h)",
+          "median_effort_hours": 38304.0,
+          "p75_effort_hours": 91200.0,
+          "min_effort_hours": 1276.8,
+          "max_effort_hours": 1248072.0,
+          "doi": "10.5281/zenodo.268419",
+          "citation": "Menzies, T., Chen, Z., Hihn, J., & Lum, K. (2006). Selecting Best Practices for Effort Estimation. IEEE TSE 32(11), 883-895.",
+          "url": "https://zenodo.org/records/268419",
+          "license": "CC BY 4.0 / NASA Open Research",
+          "notes": "93 real NASA flight and ground software projects across 6 NASA centers with KSLOC and 15 COCOMO drivers."
+        },
+        "desharnais": {
+          "name": "PROMISE Desharnais (Canadian Commercial Software)",
+          "rows": 81,
+          "effort_unit": "person-hours",
+          "median_effort_hours": 3647.0,
+          "p75_effort_hours": 5922.0,
+          "min_effort_hours": 546.0,
+          "max_effort_hours": 23940.0,
+          "doi": "10.1145/1868328.1868342",
+          "citation": "Desharnais, J. M. (1989). Analyse statistique de la productivite des projets informatiques a partie de la technique des points des fonctions. Universite du Quebec a Montreal.",
+          "url": "https://github.com/danrodgar/MIERatio/blob/master/datasets/desharnais.arff",
+          "license": "PROMISE Open Research",
+          "notes": "81 real Canadian commercial software projects with Adjusted Function Points, team/manager experience, and actual effort hours."
+        },
+        "cocomo81": {
+          "name": "PROMISE COCOMO81 (Boehm 1981 Classic Benchmark)",
+          "rows": 63,
+          "effort_unit": "person-months (152h)",
+          "median_effort_hours": 14896.0,
+          "p75_effort_hours": 68856.0,
+          "min_effort_hours": 896.8,
+          "max_effort_hours": 1732800.0,
+          "doi": "10.1109/32.345828",
+          "citation": "Boehm, B. W. (1981). Software Engineering Economics. Prentice-Hall. Transcribed via PROMISE Repository (Menzies, 2004).",
+          "url": "https://raw.githubusercontent.com/deepak21188/Software-Development-Effort-Estimation-using-ML/master/cocomo811.arff",
+          "license": "PROMISE Open Research",
+          "notes": "63 classic software engineering projects defining the foundational COCOMO parametric cost drivers and effort model."
+        },
+        "maxwell": {
+          "name": "PROMISE Maxwell (Finnish Commercial Banking IT)",
+          "rows": 62,
+          "effort_unit": "person-hours",
+          "median_effort_hours": 5189.5,
+          "p75_effort_hours": 9369.0,
+          "min_effort_hours": 583.0,
+          "max_effort_hours": 63694.0,
+          "doi": "10.5281/zenodo.268461",
+          "citation": "Maxwell, K. D. (2002). Applied Statistics for Software Managers. Prentice-Hall / SEACRAFT.",
+          "url": "https://zenodo.org/records/268461",
+          "license": "CC BY 4.0 / PROMISE Open Research",
+          "notes": "62 real commercial banking IT projects in Finland with 27 attributes including Function Points, Duration (months), and Actual Effort (hours)."
+        },
+        "miyazaki94": {
+          "name": "PROMISE Miyazaki94 (Fujitsu Enterprise Systems)",
+          "rows": 48,
+          "effort_unit": "person-months (152h)",
+          "median_effort_hours": 5791.2,
+          "p75_effort_hours": 8983.2,
+          "min_effort_hours": 851.2,
+          "max_effort_hours": 241072.0,
+          "doi": "10.5281/zenodo.268465",
+          "citation": "Miyazaki, Y., Terakado, M., Ozaki, K., & Nozaki, H. (1994). Robust regression for developing software estimation models. JSS 27(1), 3-16.",
+          "url": "https://zenodo.org/records/268465",
+          "license": "CC BY 4.0 / PROMISE Open Research",
+          "notes": "48 real enterprise COBOL business systems developed across Fujitsu customer organizations."
+        },
+        "albrecht": {
+          "name": "PROMISE Albrecht (IBM DP Services Function Points)",
+          "rows": 24,
+          "effort_unit": "thousand work-hours",
+          "median_effort_hours": 11450.0,
+          "p75_effort_hours": 21100.0,
+          "min_effort_hours": 500.0,
+          "max_effort_hours": 105200.0,
+          "doi": "10.5281/zenodo.268467",
+          "citation": "Albrecht, A. J., & Gaffney, J. E. (1983). Software function, source lines of code, and development effort prediction. IEEE TSE SE-9(6), 639-648.",
+          "url": "https://zenodo.org/records/268467",
+          "license": "CC BY 4.0 / PROMISE Open Research",
+          "notes": "24 foundational IBM Data Processing Services projects introducing Function Point Analysis."
+        },
+        "kemerer": {
+          "name": "PROMISE Kemerer (Large Business Applications)",
+          "rows": 15,
+          "effort_unit": "person-months (152h)",
+          "median_effort_hours": 19805.6,
+          "p75_effort_hours": 39322.4,
+          "min_effort_hours": 3526.4,
+          "max_effort_hours": 168311.1,
+          "doi": "10.5281/zenodo.268464",
+          "citation": "Kemerer, C. F. (1987). An empirical validation of software cost estimation models. Communications of the ACM 30(5), 416-429.",
+          "url": "https://zenodo.org/records/268464",
+          "license": "CC BY 4.0 / PROMISE Open Research",
+          "notes": "15 large commercial business applications comparing KSLOC and Function Points against actual person-months."
+        }
+      }
+    },
+    {
+      "id": "requirements",
+      "title": "Software Requirements & NFR Corpus (PROMISE_exp)",
+      "provenance": "Real Peer-Reviewed Research Data",
+      "total_records": 969,
+      "sources_count": 1,
+      "files": {
+        "csv": "benchmarks/software_requirements_promise.csv",
+        "jsonl": "benchmarks/software_requirements_promise.jsonl"
+      },
+      "stats": {
+        "name": "PROMISE_exp (Expanded Software Requirements FR & NFR Corpus)",
+        "rows": 969,
+        "functional_count": 444,
+        "nfr_count": 525,
+        "category_distribution": {
+          "Functional": 444,
+          "Security": 125,
+          "Usability": 85,
+          "Operability": 77,
+          "Performance": 67,
+          "Look & Feel": 49,
+          "Availability": 31,
+          "Maintainability": 24,
+          "Scalability": 22,
+          "Fault Tolerance": 18,
+          "Legal": 15,
+          "Portability": 12
+        },
+        "pillar_distribution": {
+          "Core Scope": 444,
+          "Operational": 211,
+          "Technical": 174,
+          "Legal & Compliance": 140
+        },
+        "doi": "10.1145/3350768.3350776",
+        "citation": "Lima, M., Valle, V., Costa, E., Lira, F., & Gadelha, B. (2019). Software Engineering Repositories: Expanding the PROMISE Database (SBES 2019); original corpus by Cleland-Huang et al. (2007).",
+        "url": "https://raw.githubusercontent.com/AleksandarMitrevski/se-requirements-classification/master/0-datasets/PROMISE_exp/PROMISE_exp.arff",
+        "license": "CC BY-SA 3.0",
+        "notes": "969 expert-annotated real software requirements across 49 projects spanning Functional (F) and 11 Non-Functional categories (Security, Performance, Legal, Usability, Availability, Scalability, etc.)."
+      }
+    },
+    {
+      "id": "feasibility",
+      "title": "ScopePilot Deterministic Feasibility Dataset (Go / Conditional Go / No-Go)",
+      "provenance": "Deterministic Engine Synthetic Corpus (Calibrated to PROMISE Effort & Regional Rate Cards)",
+      "total_records": 1200,
+      "sources_count": 1,
+      "files": {
+        "csv": "scopepilot_feasibility_dataset.csv",
+        "jsonl": "scopepilot_feasibility_dataset.jsonl"
+      },
+      "notes": "Generated via ml_training/dataset/generate_dataset.py using ScopePilot's deterministic financial & 5-pillar feasibility scoring engine."
+    }
+  ],
+  "external_resources": [
+    {
+      "name": "Stack Overflow Annual Developer Survey (Global Compensation & Tech Stack)",
+      "provider": "Stack Overflow",
+      "license": "ODbL (Open Database License)",
+      "url": "https://survey.stackoverflow.co/",
+      "usage": "Calibrates regional software engineering hourly rate cards across North America, Western Europe, MENA, APAC, and LATAM.",
+      "import_hint": "Download survey_results_public.csv and run: python ml_training/dataset/ingest_benchmarks.py --import-kaggle-csv <file.csv> --kind salary"
+    },
+    {
+      "name": "AI Project Manager — Project Delivery & Risk Dataset",
+      "provider": "Kaggle (nithinkishoreracha)",
+      "license": "Kaggle Community Open Data",
+      "url": "https://www.kaggle.com/datasets/nithinkishoreracha/ai-project-manager-project-delivery-risk-dataset",
+      "usage": "Augments schedule slippage, scope creep, and delivery risk probability modeling.",
+      "import_hint": "Download CSV from Kaggle and run: python ml_training/dataset/ingest_benchmarks.py --import-kaggle-csv <file.csv> --kind risk"
+    },
+    {
+      "name": "Project Management Risk Dataset (Raw)",
+      "provider": "Kaggle (ka66ledata)",
+      "license": "Kaggle Community Open Data",
+      "url": "https://www.kaggle.com/datasets/ka66ledata/project-management-risk-raw",
+      "usage": "Benchmarks project risk registers, mitigation owners, and schedule/budget variance patterns.",
+      "import_hint": "Download CSV from Kaggle and run: python ml_training/dataset/ingest_benchmarks.py --import-kaggle-csv <file.csv> --kind risk"
+    },
+    {
+      "name": "Engineering Project Cost & Feasibility Dataset",
+      "provider": "Kaggle (ziya07)",
+      "license": "Kaggle Community Open Data",
+      "url": "https://www.kaggle.com/datasets/ziya07/engineering-project-cost-feasibility-dataset",
+      "usage": "Cross-validates CapEx vs. ROI feasibility scoring thresholds.",
+      "import_hint": "Download CSV from Kaggle and run: python ml_training/dataset/ingest_benchmarks.py --import-kaggle-csv <file.csv> --kind risk"
+    },
+    {
+      "name": "PROMISE+ Expanded Requirements Corpus (Zenodo)",
+      "provider": "Zenodo Open Research",
+      "license": "CC BY 4.0",
+      "url": "https://zenodo.org/records/12805484",
+      "usage": "Extended NFR classification & compliance requirement gap detection.",
+      "import_hint": "Complements bundled PROMISE_exp (969 requirements)."
+    },
+    {
+      "name": "ISBSG Software Project Benchmark Repository",
+      "provider": "International Software Benchmarking Standards Group",
+      "license": "Commercial / Academic License (External Reference Only)",
+      "url": "https://www.isbsg.org/",
+      "usage": "Industry gold-standard reference for 12,000+ IT delivery productivity benchmarks (referenced for methodology alignment; not redistributed due to commercial license).",
+      "import_hint": "Licensed separately from isbsg.org for enterprise deployments."
+    }
+  ]
+}
