@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-import math
 import re
 import time
 from datetime import datetime
@@ -154,48 +153,60 @@ def _extract_discovery_context(
     history: list[dict[str, str]],
     existing: dict[str, Any],
     region_override: str | None = None,
+    reset_scope: bool = False,
 ) -> dict[str, Any]:
     """Parse user turns to build/update the structured 6-dimension DiscoveryContext."""
     user_texts = [m["content"] for m in history if m.get("role") == "user"]
+    if reset_scope and user_texts:
+        user_texts = [user_texts[-1]]
     combined = "\n".join(user_texts)
+    latest_text = user_texts[-1] if user_texts else combined
     lower = combined.lower()
+    latest_lower = latest_text.lower()
 
-    ctx: dict[str, Any] = dict(existing) if existing else {}
+    ctx: dict[str, Any] = {} if reset_scope else (dict(existing) if existing else {})
     ctx["raw_idea"] = user_texts[0] if user_texts else combined
 
     captured = set(ctx.get("captured_dimensions", []))
 
-    # 1. Domain
+    # 1. Domain (prefer latest explicit domain if user pivoted)
+    latest_domain, _, _ = _classify_domain_and_complexity(latest_text, [], [], [], 250)
     detected_domain, _, _ = _classify_domain_and_complexity(combined, [], [], [], 250)
-    if detected_domain != "general_enterprise":
+    if latest_domain != "general_enterprise":
+        ctx["domain"] = latest_domain
+        captured.add("domain")
+    elif detected_domain != "general_enterprise":
         ctx["domain"] = detected_domain
         captured.add("domain")
     else:
         ctx.setdefault("domain", "general_enterprise")
 
-    # 2. Target users & scale
-    users_match = re.search(
-        r"(\d[\d,]*)\s*(?:\+|k)?\s*(?:users|staff|employees|customers|clients|warehouses|branches|orders)",
-        lower,
+    # 2. Target users & scale (prefer latest turn if user updates scale)
+    user_pattern = re.compile(
+        r"(\d[\d,]*)\s*(?:\+|k)?\s*(?:users|staff|employees|customers|clients|patients|students|warehouses|branches|clinics|stores|orders)"
     )
+    users_match = user_pattern.search(latest_lower) or user_pattern.search(lower)
     if users_match:
         raw_num = int(users_match.group(1).replace(",", ""))
         if "k" in users_match.group(0):
             raw_num *= 1000
-        if "warehouse" in users_match.group(0) or "branch" in users_match.group(0):
-            ctx["target_users"] = f"{raw_num} facilities (~{max(50, raw_num * 35)} operational users)"
-            ctx["estimated_monthly_users"] = max(150, raw_num * 35)
+        if any(w in users_match.group(0) for w in ("warehouse", "branch", "clinic", "store")):
+            ctx["target_users"] = f"{raw_num} facilities (~{max(20, raw_num * 30)} operational users)"
+            ctx["estimated_monthly_users"] = max(25, raw_num * 30)
         else:
             ctx["target_users"] = f"~{raw_num:,} active users"
-            ctx["estimated_monthly_users"] = max(25, raw_num)
+            ctx["estimated_monthly_users"] = max(1, raw_num)
         captured.add("users_scale")
-    elif any(k in lower for k in ("small team", "50 users", "100-500", "enterprise-wide", "thousands")):
+    elif any(k in lower for k in ("small team", "tiny", "solo", "50 users", "100-500", "enterprise-wide", "thousands")):
         if "thousands" in lower or "enterprise-wide" in lower:
             ctx["target_users"] = "5,000+ internal & external users"
             ctx["estimated_monthly_users"] = 8_000
+        elif "solo" in lower or "tiny" in lower:
+            ctx["target_users"] = "5-15 internal staff"
+            ctx["estimated_monthly_users"] = 10
         elif "small team" in lower or "50" in lower:
             ctx["target_users"] = "25-75 internal staff"
-            ctx["estimated_monthly_users"] = 75
+            ctx["estimated_monthly_users"] = 50
         else:
             ctx["target_users"] = "100-500 operational users"
             ctx["estimated_monthly_users"] = 350
@@ -241,8 +252,31 @@ def _extract_discovery_context(
     else:
         ctx.setdefault("integrations", [])
 
-    # 5. Budget & Timeline priority
-    budget_match = re.search(r"(?:\$|usd\s*)(\d[\d,]*(?:\.\d+)?)\s*(k|m)?", lower)
+    # 5. Budget & Timeline priority (prefer latest turn so user can override budget/deadline)
+    budget_pattern = re.compile(
+        r"(?:budget\s*(?:is|of|around|under|max|only)?\s*)?(?:\$|usd\s*)(\d[\d,]*(?:\.\d+)?)\s*(k|m)?\b"
+    )
+    # Match explicit expected benefit / savings / revenue separately so we don't confuse benefit with budget
+    benefit_pattern = re.compile(
+        r"(?:benefit|saving|savings|revenue|return|value)\s*(?:is|of|around|only)?\s*(?:\$|usd\s*)(\d[\d,]*(?:\.\d+)?)\s*(k|m)?"
+    )
+    benefit_match = benefit_pattern.search(latest_lower) or benefit_pattern.search(lower)
+    explicit_benefit_usd: float | None = None
+    if benefit_match:
+        bval = float(benefit_match.group(1).replace(",", ""))
+        bunit = benefit_match.group(2)
+        if bunit == "k":
+            bval *= 1_000
+        elif bunit == "m":
+            bval *= 1_000_000
+        explicit_benefit_usd = round(bval, 2)
+    elif any(k in lower for k in ("no revenue", "zero revenue", "hobby", "non-profit", "no clear roi")):
+        explicit_benefit_usd = 18_000.0
+
+    # Strip benefit phrase before matching budget so "$20k savings" isn't treated as CapEx budget
+    budget_search_latest = benefit_pattern.sub("", latest_lower)
+    budget_search_all = benefit_pattern.sub("", lower)
+    budget_match = budget_pattern.search(budget_search_latest) or budget_pattern.search(budget_search_all)
     if budget_match:
         val = float(budget_match.group(1).replace(",", ""))
         unit = budget_match.group(2)
@@ -250,49 +284,80 @@ def _extract_discovery_context(
             val *= 1_000
         elif unit == "m":
             val *= 1_000_000
-        elif val < 1000:
+        elif val < 1000 and "budget" in budget_match.group(0):
             val *= 1_000
         ctx["budget_envelope_usd"] = round(val, 2)
         captured.add("budget_timeline")
+    elif any(k in latest_lower for k in ("no budget", "zero budget", "almost no budget")):
+        ctx["budget_envelope_usd"] = 5_000.0
+        captured.add("budget_timeline")
 
-    if any(k in lower for k in ("fast", "urgent", "2 month", "3 month", "mvp", "asap", "quick")):
+    # Parse explicit requested timeline in weeks (days / weeks / months / years)
+    timeline_pattern = re.compile(r"(\d+)\s*(day|days|week|weeks|wk|wks|month|months|mo|year|years)")
+    tl_match = timeline_pattern.search(latest_lower) or timeline_pattern.search(lower)
+    if tl_match:
+        qty = int(tl_match.group(1))
+        unit = tl_match.group(2)
+        if unit.startswith("day"):
+            req_weeks = max(1, round(qty / 7.0))
+        elif unit.startswith(("week", "wk")):
+            req_weeks = max(1, qty)
+        elif unit.startswith(("month", "mo")):
+            req_weeks = max(2, round(qty * 4.3))
+        else:
+            req_weeks = max(12, qty * 52)
+        ctx["requested_timeline_weeks"] = req_weeks
+        ctx["timeline_priority"] = f"Target Deadline: {req_weeks} weeks"
+        captured.add("budget_timeline")
+    elif any(k in lower for k in ("fast", "urgent", "mvp", "asap", "quick")):
         ctx["timeline_priority"] = "Fast Time-to-Market (8-12 weeks MVP)"
         captured.add("budget_timeline")
-    elif any(k in lower for k in ("6 month", "balanced", "phased", "quarter", "budget")):
+    elif any(k in lower for k in ("balanced", "phased", "quarter")):
         ctx["timeline_priority"] = "Balanced Phased Delivery (14-20 weeks)"
         captured.add("budget_timeline")
-    elif any(k in lower for k in ("enterprise", "long-term", "full scale", "12 month")):
+    elif any(k in lower for k in ("enterprise", "long-term", "full scale")):
         ctx["timeline_priority"] = "Enterprise Full-Scale (24-32 weeks)"
         captured.add("budget_timeline")
     else:
         ctx.setdefault("timeline_priority", "Balanced Phased Delivery (14-20 weeks)")
 
+    # Operational / readiness blockers
+    ops_penalty = 0.0
+    if any(k in lower for k in ("no technical team", "no it staff", "zero it", "no developers", "no tech team")):
+        ops_penalty += 22.0
+    if any(k in lower for k in ("no data", "unclean data", "paper only", "unlicensed", "no approval")):
+        ops_penalty += 15.0
+    ctx["operational_risk_penalty"] = ops_penalty
+
     # 6. Region & Compliance
     region_detected: str | None = region_override
     if not region_detected:
-        for kw, reg in [
-            ("mena", "MENA"),
-            ("middle east", "MENA"),
-            ("jordan", "MENA"),
-            ("uae", "MENA"),
-            ("dubai", "MENA"),
-            ("saudi", "MENA"),
-            ("ksa", "MENA"),
-            ("gcc", "MENA"),
-            ("north america", "North America"),
-            ("usa", "North America"),
-            ("us ", "North America"),
-            ("canada", "North America"),
-            ("europe", "Western Europe"),
-            ("eu ", "Western Europe"),
-            ("uk", "Western Europe"),
-            ("apac", "APAC"),
-            ("asia", "APAC"),
-            ("singapore", "APAC"),
-            ("latam", "LATAM"),
-        ]:
-            if kw in lower:
-                region_detected = reg
+        for text_src in (latest_lower, lower):
+            for kw, reg in [
+                ("mena", "MENA"),
+                ("middle east", "MENA"),
+                ("jordan", "MENA"),
+                ("uae", "MENA"),
+                ("dubai", "MENA"),
+                ("saudi", "MENA"),
+                ("ksa", "MENA"),
+                ("gcc", "MENA"),
+                ("north america", "North America"),
+                ("usa", "North America"),
+                ("us ", "North America"),
+                ("canada", "North America"),
+                ("europe", "Western Europe"),
+                ("eu ", "Western Europe"),
+                ("uk", "Western Europe"),
+                ("apac", "APAC"),
+                ("asia", "APAC"),
+                ("singapore", "APAC"),
+                ("latam", "LATAM"),
+            ]:
+                if kw in text_src:
+                    region_detected = reg
+                    break
+            if region_detected:
                 break
 
     compliance: list[str] = list(ctx.get("compliance_requirements", []))
@@ -325,10 +390,25 @@ def _extract_discovery_context(
     ctx["complexity"] = complexity
     ctx["project_title"] = _build_project_title(domain, ctx["raw_idea"])
 
-    # Estimate conservative annual business value based on scale & complexity
-    base_benefit = {"Low": 115_000.0, "Medium": 215_000.0, "High": 395_000.0}[complexity]
-    scale_boost = min(2.2, 1.0 + math.log10(max(10, int(ctx["estimated_monthly_users"]))) * 0.22)
-    ctx["expected_annual_benefit_usd"] = round(base_benefit * scale_boost, -3)
+    # Calibrate realistic annual business value based on explicit input OR actual user scale
+    users_count = int(ctx["estimated_monthly_users"])
+    if explicit_benefit_usd is not None:
+        ctx["expected_annual_benefit_usd"] = explicit_benefit_usd
+    else:
+        if users_count <= 15:
+            scale_benefit = 26_000.0
+        elif users_count <= 45:
+            scale_benefit = 68_000.0
+        elif users_count <= 150:
+            scale_benefit = 145_000.0
+        elif users_count <= 600:
+            scale_benefit = 245_000.0
+        elif users_count <= 2_500:
+            scale_benefit = 340_000.0
+        else:
+            scale_benefit = 480_000.0
+        complexity_adj = {"Low": 0.85, "Medium": 1.0, "High": 1.25}[complexity]
+        ctx["expected_annual_benefit_usd"] = round(scale_benefit * complexity_adj, -3)
 
     all_dims = [
         "domain",
@@ -353,92 +433,228 @@ def _build_project_title(domain: str, raw_idea: str) -> str:
 
 
 def _build_clarifying_questions(ctx: dict[str, Any]) -> list[dict[str, Any]]:
-    """Build 3-5 targeted clarifying questions strictly for missing dimensions."""
-    domain = ctx.get("domain", "general_enterprise")
-    missing = ctx.get("missing_dimensions", [])
+    """Build 3-5 open-ended, domain- and brief-tailored clarifying questions for missing dimensions."""
+    domain = str(ctx.get("domain", "general_enterprise"))
+    raw_idea = str(ctx.get("raw_idea", "")).strip()
+    short_idea = (raw_idea[:70] + "...") if len(raw_idea) > 70 else raw_idea
+    missing = list(ctx.get("missing_dimensions", []))
 
-    bank: dict[str, dict[str, Any]] = {
+    domain_specific: dict[str, dict[str, dict[str, Any]]] = {
+        "logistics": {
+            "users_scale": {
+                "question": "How many warehouses, daily orders, and floor operators need to run on this system in Year 1?",
+                "why_it_matters": "Determines concurrency, barcode/scanner throughput, and realistic annual ROI.",
+                "quick_replies": [
+                    "2 warehouses, ~60 staff, 500 orders/day",
+                    "5 warehouses, ~300 staff, 4,000 orders/day",
+                    "10+ regional hubs, 2,000+ users",
+                ],
+            },
+            "platforms": {
+                "question": "How will warehouse staff and managers interact with it—desktop ops portal, rugged barcode scanners, or mobile apps?",
+                "why_it_matters": "Offline-first handheld scanning adds dedicated frontend & hardware testing scope.",
+                "quick_replies": [
+                    "Web ops console + handheld barcode PWA",
+                    "Web portal + iOS/Android driver & floor apps",
+                    "Web dashboard only for Phase 1",
+                ],
+            },
+            "integrations": {
+                "question": "Which ERPs, accounting packages, or shipping carriers (e.g., Odoo, SAP, Aramex, DHL) must stay in sync?",
+                "why_it_matters": "Inventory & carrier webhook reconciliation is the primary schedule risk in WMS/OMS builds.",
+                "quick_replies": [
+                    "Odoo ERP + Aramex/DHL shipping labels",
+                    "SAP ERP + custom 3PL carrier APIs",
+                    "Standalone greenfield with CSV import first",
+                ],
+            },
+        },
+        "healthcare": {
+            "users_scale": {
+                "question": "How many clinics, clinicians, and monthly patient visits will this healthcare platform serve?",
+                "why_it_matters": "Sizes clinical data storage, telehealth bandwidth, and expected operational savings.",
+                "quick_replies": [
+                    "1-2 clinics (~40 staff, 1,500 patients/mo)",
+                    "8 clinics (~400 staff, 12,000 patients)",
+                    "Hospital network (2,000+ staff, 50k+ patients)",
+                ],
+            },
+            "integrations": {
+                "question": "Which clinical EHR/EMR systems (HL7/FHIR), lab feeds, or insurance/payment gateways must integrate?",
+                "why_it_matters": "Legacy EHR interoperability and payer claims APIs heavily affect technical feasibility.",
+                "quick_replies": [
+                    "HL7 FHIR EHR + Stripe/insurance billing",
+                    "Lab results API + WhatsApp appointment reminders",
+                    "Standalone clinic portal (no legacy EHR)",
+                ],
+            },
+            "region_compliance": {
+                "question": "Which patient-privacy frameworks and local health ministry hosting rules govern your clinics?",
+                "why_it_matters": "HIPAA, GDPR, or local MENA health data residency dictate cloud architecture and audit cost.",
+                "quick_replies": [
+                    "North America (HIPAA + BAA + SOC 2)",
+                    "MENA (PDPL + in-country health data residency)",
+                    "Europe (GDPR + ISO 27001)",
+                ],
+            },
+        },
+        "fintech": {
+            "users_scale": {
+                "question": "What transaction volume, merchant count, and active wallet/account holders are you targeting in Year 1?",
+                "why_it_matters": "Ledger throughput and fraud-check latency define infrastructure OpEx and HA tier.",
+                "quick_replies": [
+                    "Pilot launch (~500 users, 50 merchants)",
+                    "Growth scale (5,000+ users, 500 merchants)",
+                    "Mass-market (100k+ wallets, high TPS)",
+                ],
+            },
+            "integrations": {
+                "question": "Which banking rails, card processors, KYC/AML providers, or core ledgers must connect at launch?",
+                "why_it_matters": "Payment scheme certifications and KYC webhooks drive compliance and schedule critical paths.",
+                "quick_replies": [
+                    "Card gateway + automated KYC/AML + ERP ledger",
+                    "Local instant bank transfer rail + QR settlement",
+                    "Stripe Connect + accounting export",
+                ],
+            },
+            "region_compliance": {
+                "question": "Which central bank license, PCI-DSS level, and data-residency jurisdiction apply to your launch?",
+                "why_it_matters": "Unlicensed financial flows or cross-border restrictions can make a project No-Go until cleared.",
+                "quick_replies": [
+                    "MENA Central Bank sandbox + PCI-DSS + PDPL",
+                    "EU PSD2 + GDPR + PCI-DSS",
+                    "North America PCI-DSS + SOC 2",
+                ],
+            },
+        },
+        "ecommerce": {
+            "users_scale": {
+                "question": "Roughly how many SKUs, monthly orders, and buyer accounts (B2B vs. D2C) will the storefront handle?",
+                "why_it_matters": "Catalog complexity and checkout concurrency determine Build vs. Buy (Shopify/Medusa) fit.",
+                "quick_replies": [
+                    "Small catalog (<500 SKUs, ~300 orders/mo)",
+                    "Mid-market B2B/D2C (5,000 SKUs, 3,000 orders/mo)",
+                    "Multi-vendor marketplace (50k+ SKUs)",
+                ],
+            },
+            "integrations": {
+                "question": "Which payment gateways, inventory/ERP systems, and last-mile couriers need live syncing?",
+                "why_it_matters": "Real-time stock reservation and multi-currency checkout impact both CapEx and failure modes.",
+                "quick_replies": [
+                    "Payment gateway + ERP inventory + courier APIs",
+                    "Stripe/Tap Payments + WhatsApp order tracking",
+                    "Standalone storefront with manual fulfillment",
+                ],
+            },
+        },
+        "saas": {
+            "users_scale": {
+                "question": "How many customer organizations (tenants) and monthly active seats do you expect in Year 1?",
+                "why_it_matters": "Multi-tenant isolation, RBAC, and metered billing scale directly with enterprise tenant requirements.",
+                "quick_replies": [
+                    "Early B2B beta (10-25 client orgs, ~150 users)",
+                    "Mid-market SaaS (100 orgs, ~2,000 users)",
+                    "Enterprise SaaS (500+ orgs, SSO/SCIM)",
+                ],
+            },
+            "integrations": {
+                "question": "Do your customers require SSO/Active Directory, Stripe subscription billing, or public webhooks/APIs?",
+                "why_it_matters": "Enterprise procurement gates often require SSO, audit trails, and billing automation upfront.",
+                "quick_replies": [
+                    "Stripe subscriptions + SSO/Okta + webhooks",
+                    "CRM/Slack connectors + REST API",
+                    "Core web app only for MVP",
+                ],
+            },
+        },
+    }
+
+    generic_open_bank: dict[str, dict[str, Any]] = {
         "domain": {
             "id": "q_domain",
             "dimension": "domain",
-            "question": "Which primary business workflows should the platform automate first?",
-            "why_it_matters": "Determines core data model, reference blueprints, and MVP scope boundaries.",
+            "question": (
+                f"Walk me through the core problem behind \"{short_idea}\"—which daily workflow breaks most today?"
+                if short_idea
+                else "Walk me through the main business workflow you want to improve and what breaks most today."
+            ),
+            "why_it_matters": "Anchors the architecture, expected business value, and whether Build vs. Buy makes sense.",
             "quick_replies": [
-                "Warehouse & Order Fulfillment",
-                "B2B SaaS Operations Portal",
-                "Customer Self-Service & Payments",
-                "Internal Analytics & Automation",
+                "Manual spreadsheets & slow internal approvals",
+                "Customer-facing ordering, booking, or payments",
+                "Disconnected ERP/CRM data and poor visibility",
             ],
         },
         "users_scale": {
             "id": "q_users_scale",
             "dimension": "users_scale",
-            "question": (
-                "How many warehouses, branches, or active users will operate the system in Year 1?"
-                if domain in {"logistics", "retail", "supply_chain"}
-                else "What is your expected user scale and transaction volume in Year 1?"
-            ),
-            "why_it_matters": "Drives cloud sizing, database concurrency design, and monthly OpEx.",
+            "question": "Who will actually use this day-to-day, roughly how many users/customers in Year 1, and what measurable savings or revenue should it create?",
+            "why_it_matters": "Directly tests financial feasibility—custom software for a tiny team can be No-Go if ROI is negative.",
             "quick_replies": [
-                "Small team (25-75 users / 1-2 sites)",
-                "Mid-market (100-500 users / 3-10 sites)",
-                "Enterprise-wide (5,000+ users / multi-region)",
+                "Small internal team (~15-40 users)",
+                "Mid-size operation (150-500 users)",
+                "Large customer base (5,000+ users)",
             ],
         },
         "platforms": {
             "id": "q_platforms",
             "dimension": "platforms",
-            "question": "Which user interfaces and channels are required at launch?",
-            "why_it_matters": "Frontend + mobile/scanner coverage directly shapes engineering effort.",
+            "question": "Where do users need to access it at launch (web browser, iOS/Android mobile app, field tablet, or external APIs)?",
+            "why_it_matters": "Native mobile apps or offline field support significantly expand engineering hours and schedule.",
             "quick_replies": [
-                "Web dashboard only",
-                "Web + Mobile App (iOS/Android)",
-                "Web + Handheld Barcode/Scanner PWA",
-                "Web + Partner APIs",
+                "Responsive web application only",
+                "Web admin + iOS/Android mobile app",
+                "Web + Partner REST APIs",
             ],
         },
         "integrations": {
             "id": "q_integrations",
             "dimension": "integrations",
-            "question": "Which existing systems must this platform integrate with?",
-            "why_it_matters": "External ERP/legacy connectors are the #1 driver of schedule & technical risk.",
+            "question": "What existing tools, databases, or third-party systems must this connect with—or is it completely standalone?",
+            "why_it_matters": "Legacy ERP/CRM/payment integrations are the #1 driver of hidden cost and schedule slips.",
             "quick_replies": [
-                "ERP / Accounting (SAP, Odoo, NetSuite)",
-                "Shipping Carriers & Payment Gateways",
-                "CRM + WhatsApp/Email Notifications",
-                "Standalone greenfield (no legacy integrations)",
+                "ERP / Accounting (Odoo, SAP, QuickBooks)",
+                "Payment gateway + WhatsApp/Email alerts",
+                "Standalone greenfield (no integrations)",
             ],
         },
         "budget_timeline": {
             "id": "q_budget_timeline",
             "dimension": "budget_timeline",
-            "question": "What is your primary target for timeline and initial budget envelope?",
-            "why_it_matters": "Calibrates our MVP vs. Balanced vs. Enterprise options and financial feasibility.",
+            "question": "What realistic budget cap and target launch deadline are you working with (even if it's tight)?",
+            "why_it_matters": "Lets us honestly check if your scope is Go, Conditional Go, or Not Feasible (No-Go) under your constraints.",
             "quick_replies": [
-                "Fast MVP in 8-12 weeks ($60k-$100k)",
-                "Balanced production in 4-5 months ($120k-$220k)",
-                "Enterprise full scale in 6-8 months ($250k+)",
+                "Lean pilot ($25k-$60k, 6-10 weeks)",
+                "Balanced production ($120k-$220k, 4-5 months)",
+                "Enterprise full build ($250k+, 6-9 months)",
             ],
         },
         "region_compliance": {
             "id": "q_region_compliance",
             "dimension": "region_compliance",
-            "question": "Which operating region and compliance standards apply to your data?",
-            "why_it_matters": "Selects regional engineering rate cards and legal/data-residency architecture.",
+            "question": "Which country/region will you operate in, and are there data-residency, privacy, or sector regulations to satisfy?",
+            "why_it_matters": "Selects accurate regional engineering rate cards and legal/compliance feasibility controls.",
             "quick_replies": [
-                "MENA (PDPL / Regional Data Residency)",
+                "MENA (Jordan/UAE/KSA — PDPL)",
                 "Western Europe (GDPR + ISO 27001)",
                 "North America (SOC 2 / HIPAA / PCI)",
-                "APAC / Global Multi-Region",
             ],
         },
     }
 
-    selected = [bank[dim] for dim in missing if dim in bank][:5]
+    overrides = domain_specific.get(domain, {})
+    merged_bank: dict[str, dict[str, Any]] = {}
+    for dim, base_q in generic_open_bank.items():
+        merged = dict(base_q)
+        if dim in overrides:
+            merged.update(overrides[dim])
+        merged_bank[dim] = merged
+
+    selected = [merged_bank[dim] for dim in missing if dim in merged_bank][:4]
     if len(selected) < 3:
-        for dim in ("users_scale", "integrations", "budget_timeline", "region_compliance"):
-            if dim in bank and all(q["dimension"] != dim for q in selected):
-                selected.append(bank[dim])
+        for dim in ("users_scale", "budget_timeline", "integrations", "region_compliance"):
+            if dim in merged_bank and all(q["dimension"] != dim for q in selected):
+                selected.append(merged_bank[dim])
             if len(selected) >= 3:
                 break
     return selected
@@ -474,6 +690,25 @@ REBUILD_KEYWORDS = (
     "add mobile",
 )
 
+RESET_DISCOVERY_KEYWORDS = (
+    "re-ask",
+    "reask",
+    "ask again",
+    "ask me again",
+    "ask new questions",
+    "new questions",
+    "different questions",
+    "start over",
+    "fresh start",
+    "new project",
+    "another project",
+    "different project",
+    "different idea",
+    "new idea",
+    "forget the previous",
+    "ignore previous",
+)
+
 
 def _is_greeting_or_general_chat(message: str, user_turns: int, existing_proposal: dict[str, Any] | None) -> bool:
     if existing_proposal is not None or user_turns > 1:
@@ -486,9 +721,91 @@ def _is_greeting_or_general_chat(message: str, user_turns: int, existing_proposa
     )
 
 
-def _wants_proposal_rebuild(message: str) -> bool:
+def _wants_reset_discovery(message: str, existing_ctx: dict[str, Any]) -> bool:
     lower = message.lower()
-    return any(kw in lower for kw in REBUILD_KEYWORDS)
+    if any(kw in lower for kw in RESET_DISCOVERY_KEYWORDS):
+        return True
+    # Detect if user is pivoting to an entirely new domain after a proposal was already created
+    if existing_ctx.get("domain") and existing_ctx.get("domain") != "general_enterprise":
+        new_dom, _, _ = _classify_domain_and_complexity(message, [], [], [], 250)
+        if (
+            new_dom != "general_enterprise"
+            and new_dom != existing_ctx.get("domain")
+            and any(
+                phrase in lower
+                for phrase in ("i want", "we need", "what about", "build a", "build an", "scoping", "evaluate", "now try")
+            )
+        ):
+            return True
+    return False
+
+
+def _detects_parameter_challenge(message: str) -> bool:
+    """Detect when the user changes budget, deadline, user scale, benefit, or region on an existing study."""
+    lower = message.lower()
+    if any(kw in lower for kw in REBUILD_KEYWORDS):
+        return True
+    has_budget = bool(re.search(r"(?:\$|usd\s*)\d", lower)) or "no budget" in lower
+    has_timeline = bool(re.search(r"\d+\s*(?:day|days|week|weeks|wk|month|months)", lower))
+    has_scale = bool(re.search(r"\d+\s*(?:users|staff|employees|customers|warehouses|clinics|branches)", lower))
+    has_what_if = any(
+        k in lower
+        for k in ("what if", "only have", "max budget", "deadline", "suppose", "assume", "change to", "try with")
+    )
+    return (has_budget or has_timeline or has_scale) and (has_what_if or len(lower.split()) >= 5)
+
+
+def _is_open_question_during_discovery(message: str) -> bool:
+    """Detect when a user asks a conceptual/advisory question during discovery instead of answering scope."""
+    stripped = message.strip()
+    lower = stripped.lower()
+    if not stripped.endswith("?") and not lower.startswith(
+        ("what is", "what are", "why ", "how do", "how does", "explain ", "can you explain", "tell me about")
+    ):
+        return False
+    # If the message ALSO includes concrete scope data (numbers/budgets/integrations), treat as scope answer
+    has_scope_facts = bool(
+        re.search(r"(?:\$|usd)\d|\d+\s*(?:users|staff|warehouses|weeks|months)", lower)
+        or any(k in lower for k in ("odoo", "sap", "stripe", "hipaa", "gdpr", "pdpl", "mena", "europe"))
+    )
+    return not has_scope_facts
+
+
+def _answer_general_consulting_question(question: str) -> str:
+    q = question.lower()
+    if any(k in q for k in ("no-go", "not feasible", "always feasible", "unfeasible")):
+        return (
+            "ScopePilot triggers a **No-Go (Not Feasible)** verdict deterministically whenever:\n"
+            "- **Negative 3-Year ROI** (`ROI < 0%`) — 3-year total cost exceeds projected operational/revenue benefit.\n"
+            "- **Severe Budget Shortfall** — estimated CapEx is more than **2×** your stated budget envelope.\n"
+            "- **Unrealistic Schedule** — requested deadline is under **45%** of the engineering baseline (e.g., demanding a 16-week platform in 3 weeks).\n"
+            "- **Critical Pillar Blocker** — any of the 5 pillars (Financial, Technical, Operational, Schedule, Legal) drops below **38/100**.\n\n"
+            "Try testing a constrained scenario like: *\"We need a multi-region ERP + mobile app for 15 users in 3 weeks with a $15,000 budget.\"* — it will immediately return **No-Go** with concrete pivot recommendations."
+        )
+    if any(k in q for k in ("dataset", "training data", "csv", "jsonl")):
+        return (
+            "ScopePilot includes a **1,200-record Consulting Feasibility Dataset** (`Go`, `Conditional Go`, and `No-Go` cases across 12 industries and 5 regions) "
+            "generated with deterministic financial & 5-pillar ground-truth labels.\n\n"
+            "- Click **Dataset** in the top navigation bar to browse, filter by verdict (`No-Go`, `Conditional Go`, `Go`), load any case into chat, or download **CSV / JSONL**."
+        )
+    if any(k in q for k in ("pdpl", "gdpr", "hipaa", "pci", "compliance")):
+        return (
+            "Here's how compliance shapes feasibility & budget:\n"
+            "- **PDPL (MENA)** & **GDPR (EU):** Require consent tracking, data-subject rights, encryption at rest/in transit, and regional data residency.\n"
+            "- **HIPAA (Healthcare):** Requires BAA-covered cloud hosting, strict PHI audit logs, and role-based access control.\n"
+            "- **PCI-DSS (Payments):** Avoid storing raw card PANs by using tokenized gateways (Stripe/Tap/Checkout) to cut compliance cost by 60%+.\n\n"
+            "Whenever you're ready, share your project scope in your own words and I'll model it."
+        )
+    return (
+        "Happy to answer that! In this workspace you can ask open-ended questions at any point, "
+        "describe your project naturally in your own words (including tight budgets or deadlines to stress-test **Go vs. No-Go**), "
+        "or say **\"re-ask questions\"** / **\"start over\"** anytime to scope a brand-new idea.\n\n"
+        "What would you like to explore or clarify?"
+    )
+
+
+def _wants_proposal_rebuild(message: str) -> bool:
+    return _detects_parameter_challenge(message)
 
 
 def _build_proposal_followup_fallback(question: str, proposal: dict[str, Any]) -> str:
@@ -502,6 +819,19 @@ def _build_proposal_followup_fallback(question: str, proposal: dict[str, Any]) -
     bal = next((o for o in opts if o.get("option_key") == "balanced"), opts[0] if opts else {})
     ent = next((o for o in opts if o.get("option_key") == "enterprise"), opts[-1] if opts else {})
 
+    if any(k in q for k in ("no-go", "not feasible", "always feasible", "why feasible", "why go")):
+        return (
+            f"**{title}** received **{feas.get('verdict')}** (**{feas.get('overall_score', 0)}/100**) because: "
+            f"{feas.get('verdict_justification', '')}\n\n"
+            "Want to stress-test when this becomes **No-Go (Not Feasible)**? Just tell me a tighter constraint right here—for example:\n"
+            "- *\"What if my budget is only $20,000 and we need it in 3 weeks?\"*\n"
+            "- *\"What if we only have 10 users and expected annual savings are $25,000?\"*\n\n"
+            "I'll immediately re-run the deterministic financial & 5-pillar model with your new numbers."
+        )
+
+    if any(k in q for k in ("dataset", "training data", "csv", "jsonl")):
+        return _answer_general_consulting_question(question)
+
     if any(k in q for k in ("cost", "budget", "cheaper", "cut", "reduce", "save", "capex", "price", "expensive")):
         savings = proposal.get("cost_optimizations", [])
         lines = [
@@ -513,7 +843,7 @@ def _build_proposal_followup_fallback(question: str, proposal: dict[str, Any]) -
                 f"- **{co['title']}** (~**${co['estimated_savings_usd']:,.0f}** savings): {co['approach']}"
             )
         lines.append(
-            "\nWant me to re-estimate the full report with a tighter budget or different region? Just say **\"recalculate with $100k budget\"** or **\"switch region to APAC\"**."
+            "\nWant to test a strict budget cap? Just type e.g. **\"What if our max budget is $30k?\"** and I'll re-run the feasibility verdict."
         )
         return "\n".join(lines)
 
@@ -542,60 +872,143 @@ def _build_proposal_followup_fallback(question: str, proposal: dict[str, Any]) -
                 lines.append(f"- **{qw['title']}** ({qw['timeframe_weeks']}w, ${qw['estimated_cost_usd']:,.0f}): {qw['expected_impact']}")
         return "\n".join(lines)
 
-    if any(k in q for k in ("roi", "payback", "feasib", "verdict", "score", "pillar", "financial")):
+    if any(k in q for k in ("roi", "payback", "feasib", "verdict", "score", "pillar", "financial", "benefit")):
         pillars = feas.get("pillars", [])
         pillar_str = ", ".join(f"{p['pillar']} **{p['score']}/100**" for p in pillars)
         return (
             f"**{title}** scored **{feas.get('overall_score', 0)}/100** (**{feas.get('verdict', 'Conditional Go')}**).\n"
             f"- **5-Pillar Breakdown:** {pillar_str}\n"
             f"- **Financials:** CapEx **${fin.get('capex_usd', 0):,.0f}**, Monthly OpEx **${fin.get('monthly_opex_usd', 0):,.0f}/mo**, "
+            f"Expected Annual Benefit **${fin.get('expected_annual_benefit_usd', 0):,.0f}/yr**, "
             f"3-Year ROI **{fin.get('roi_percent', 0):.1f}%**, Payback **{fin.get('payback_months') or '36+'} months**.\n"
             f"- **Justification:** {feas.get('verdict_justification', '')}\n\n"
-            "You can also stress-test cost overruns or delays live in the **Budget, ROI & What-If** tab."
+            "You can also stress-test overruns or delays live in **Budget, ROI & What-If**, or type a new budget/deadline here to recalculate."
         )
 
-    if any(k in q for k in ("mvp", "enterprise", "option", "compare", "build", "buy", "hybrid")):
+    if any(k in q for k in ("mvp", "enterprise", "option", "compare", "build", "buy", "hybrid", "team", "stack", "architecture")):
         bvb = proposal.get("build_vs_buy", {})
         return (
             f"Comparison across all 3 tiers for **{title}**:\n"
             f"- **MVP:** ${mvp.get('budget', {}).get('total_capex_usd', 0):,.0f} CapEx · {mvp.get('timeline_weeks', 10)} wks · {mvp.get('team_size', 4)} FTE\n"
             f"- **Balanced (Recommended):** ${bal.get('budget', {}).get('total_capex_usd', 0):,.0f} CapEx · {bal.get('timeline_weeks', 16)} wks · {bal.get('team_size', 6)} FTE\n"
             f"- **Enterprise:** ${ent.get('budget', {}).get('total_capex_usd', 0):,.0f} CapEx · {ent.get('timeline_weeks', 26)} wks · {ent.get('team_size', 9)} FTE\n\n"
+            f"**Architecture (Balanced):** {bal.get('architecture_summary', '')}\n\n"
             f"**Build vs. Buy Recommendation:** **{bvb.get('recommended_strategy', 'Hybrid')}** — {bvb.get('rationale', '')}"
         )
 
     return (
-        f"Here is where **{title}** stands right now:\n"
-        f"- **Verdict:** **{feas.get('verdict', 'Conditional Go')}** ({feas.get('overall_score', 0)}/100)\n"
-        f"- **Balanced Option:** **${fin.get('capex_usd', 0):,.0f}** CapEx · **${fin.get('monthly_opex_usd', 0):,.0f}/mo** OpEx · **{fin.get('roi_percent', 0):.1f}%** 3-Yr ROI\n\n"
-        "Ask me anything specific about **cutting costs**, **risks & compliance**, **timeline & quick wins**, **MVP vs. Enterprise**, "
-        "or say **\"recalculate\"** with new requirements to generate an updated proposal. *(Tip: connect a Gemini, OpenAI, or Claude API key via **AI Model** in the top bar for unrestricted frontier LLM conversation!)*"
+        f"Here is where **{title}** stands right now (**{feas.get('verdict', 'Conditional Go')} · {feas.get('overall_score', 0)}/100**):\n"
+        f"- **Balanced CapEx:** **${fin.get('capex_usd', 0):,.0f}** · **OpEx:** **${fin.get('monthly_opex_usd', 0):,.0f}/mo** · **3-Yr ROI:** **{fin.get('roi_percent', 0):.1f}%**\n\n"
+        "You can ask anything about **costs**, **risks/compliance**, **timeline**, **architecture**, test a tighter constraint "
+        "(e.g., *\"What if budget is $20k and deadline is 3 weeks?\"*), or say **\"re-ask questions\"** / **\"new project\"** to scope something new."
     )
 
 
 async def interviewer_node(state: ScopePilotState) -> dict[str, Any]:
-    """Handle greetings, post-proposal conversational consulting, discovery interview, or launch pipeline."""
+    """Handle open-ended chat, re-asking/pivoting, discovery interviews, and pipeline launch."""
     t0 = time.perf_counter()
     traces = list(state.get("trace_events", []))
     router = get_llm_router()
     user_msg = str(state.get("user_message", "")).strip()
     history = list(state.get("conversation_history", []))
+    existing_ctx = dict(state.get("discovery_context", {}))
     existing_proposal = state.get("existing_proposal")
     force_generate = bool(state.get("force_generate", False))
     user_turns = sum(1 for m in history if m.get("role") == "user")
+
+    # 0. Explicit re-ask / reset / pivot to a brand-new project right inside the same conversation!
+    wants_reset = (not force_generate) and _wants_reset_discovery(user_msg, existing_ctx)
+    if wants_reset:
+        traces.append(
+            _trace("Interviewer", "started", "Resetting discovery context for fresh open-ended scoping...")
+        )
+        ctx = _extract_discovery_context(
+            history=[{"role": "user", "content": user_msg}],
+            existing={},
+            region_override=state.get("region_override"),
+            reset_scope=True,
+        )
+        # If the user only said "re-ask questions" without describing a new idea yet, keep the previous domain/idea
+        only_reset_cmd = len(user_msg.split()) <= 5 and ctx["domain"] == "general_enterprise"
+        if only_reset_cmd and existing_ctx.get("raw_idea"):
+            ctx["raw_idea"] = existing_ctx["raw_idea"]
+            ctx["domain"] = existing_ctx.get("domain", "general_enterprise")
+            ctx["missing_dimensions"] = [
+                "users_scale",
+                "platforms",
+                "integrations",
+                "budget_timeline",
+                "region_compliance",
+            ]
+            ctx["captured_dimensions"] = ["domain"] if ctx["domain"] != "general_enterprise" else []
+
+        # If the user already gave rich constraints in the new prompt, launch straight into modeling!
+        if len(ctx["missing_dimensions"]) <= 2 and not only_reset_cmd:
+            elapsed = int((time.perf_counter() - t0) * 1000)
+            traces.append(
+                _trace(
+                    "Interviewer",
+                    "completed",
+                    f"New project scope captured ({len(ctx['captured_dimensions'])}/6). Launching fresh evaluation.",
+                    duration_ms=elapsed,
+                )
+            )
+            return {
+                "discovery_context": ctx,
+                "is_followup_chat": False,
+                "needs_clarification": False,
+                "clarifying_questions": [],
+                "trace_events": traces,
+            }
+
+        questions = _build_clarifying_questions(ctx)
+        fallback_reply = (
+            "Sure — let's take a fresh look with open-ended discovery. "
+            "Answer in your own words below (as brief or detailed as you like, including any tight budget or deadline):"
+        )
+        llm_out = await router.complete_json(
+            agent_name="interviewer",
+            system_prompt=INTERVIEWER_SYSTEM_PROMPT,
+            user_prompt=json.dumps(
+                {
+                    "conversation": history[-4:],
+                    "raw_idea": ctx["raw_idea"],
+                    "captured_dimensions": ctx["captured_dimensions"],
+                    "missing_dimensions": ctx["missing_dimensions"],
+                    "candidate_questions": questions,
+                }
+            ),
+            fallback_payload={"assistant_reply": fallback_reply, "clarifying_questions": questions},
+        )
+        elapsed = int((time.perf_counter() - t0) * 1000)
+        traces.append(
+            _trace(
+                "Interviewer",
+                "completed",
+                f"Prepared {len(questions)} fresh open-ended questions ({router.active_provider}).",
+                duration_ms=elapsed,
+            )
+        )
+        return {
+            "discovery_context": ctx,
+            "is_followup_chat": False,
+            "needs_clarification": True,
+            "assistant_reply": str(llm_out.get("assistant_reply", fallback_reply)),
+            "clarifying_questions": llm_out.get("clarifying_questions") or questions,
+            "trace_events": traces,
+        }
 
     # 1. Natural conversational greeting before a project brief is given
     if not force_generate and _is_greeting_or_general_chat(user_msg, user_turns, existing_proposal):
         traces.append(_trace("Advisor", "started", "Responding to client greeting..."))
         fallback_greeting = (
             "Hello! I'm **ScopePilot AI**, your multi-agent solutions architect and feasibility advisor.\n\n"
-            "Tell me about the software, AI, or digital transformation project you're considering — even a rough one-line idea is enough. "
-            "I'll ask a few targeted scoping questions, then generate:\n"
-            "- **3 concrete delivery options** (MVP, Balanced, Enterprise) + **Build vs. Buy vs. Hybrid**\n"
-            "- **5-Pillar Feasibility Study** (`Go` / `Conditional Go` / `No-Go`)\n"
-            "- **Deterministic CapEx, Cloud OpEx, ROI, Payback & What-If sensitivity model**\n"
-            "- **Exportable Executive PDF & 7-sheet Excel workbook**\n\n"
-            "What are you looking to build?"
+            "Describe any software, AI, or operational project you're considering — even a rough one-line idea or a tight budget/deadline you want to stress-test. "
+            "We'll have an open conversation, then run deterministic math for:\n"
+            "- **3 delivery options** (MVP, Balanced, Enterprise) + **Build vs. Buy vs. Hybrid**\n"
+            "- **Honest 5-Pillar Feasibility Verdict** (`Go`, `Conditional Go`, or `No-Go` when constraints don't work)\n"
+            "- **CapEx, Cloud OpEx, ROI, Payback, What-If simulator & PDF/Excel exports**\n\n"
+            "What project would you like to evaluate?"
         )
         reply = await router.complete_text(
             agent_name="advisor_greeting",
@@ -613,7 +1026,7 @@ async def interviewer_node(state: ScopePilotState) -> dict[str, Any]:
             )
         )
         return {
-            "discovery_context": state.get("discovery_context", {}),
+            "discovery_context": existing_ctx,
             "is_followup_chat": True,
             "needs_clarification": False,
             "assistant_reply": reply,
@@ -621,7 +1034,34 @@ async def interviewer_node(state: ScopePilotState) -> dict[str, Any]:
             "trace_events": traces,
         }
 
-    # 2. Conversational follow-up consulting on an already-generated proposal
+    # 2. If user asks an open question DURING discovery (before a proposal exists), answer it cleanly without locking!
+    if (
+        existing_proposal is None
+        and not force_generate
+        and _is_open_question_during_discovery(user_msg)
+    ):
+        traces.append(_trace("Advisor", "started", "Answering client question during discovery..."))
+        fallback_ans = _answer_general_consulting_question(user_msg)
+        reply = await router.complete_text(
+            agent_name="advisor_discovery_qa",
+            system_prompt=ADVISOR_SYSTEM_PROMPT,
+            messages=history,
+            fallback_text=fallback_ans,
+        )
+        elapsed = int((time.perf_counter() - t0) * 1000)
+        traces.append(
+            _trace("Advisor", "completed", f"Answered open question ({router.active_provider}).", duration_ms=elapsed)
+        )
+        return {
+            "discovery_context": existing_ctx,
+            "is_followup_chat": True,
+            "needs_clarification": False,
+            "assistant_reply": reply,
+            "clarifying_questions": [],
+            "trace_events": traces,
+        }
+
+    # 3. Conversational follow-up consulting on an already-generated proposal (unless user changed budget/timeline/scale or asked to rebuild)
     if existing_proposal is not None and not force_generate and not _wants_proposal_rebuild(user_msg):
         traces.append(
             _trace(
@@ -691,7 +1131,7 @@ async def interviewer_node(state: ScopePilotState) -> dict[str, Any]:
             )
         )
         return {
-            "discovery_context": state.get("discovery_context", {}),
+            "discovery_context": existing_ctx,
             "is_followup_chat": True,
             "needs_clarification": False,
             "assistant_reply": reply,
@@ -699,18 +1139,18 @@ async def interviewer_node(state: ScopePilotState) -> dict[str, Any]:
             "trace_events": traces,
         }
 
-    # 3. Discovery scoping & proposal generation pipeline
+    # 4. Discovery scoping & proposal generation pipeline
     traces.append(
         _trace("Interviewer", "started", "Analyzing client brief across 6 discovery dimensions...")
     )
     ctx = _extract_discovery_context(
         history=history,
-        existing=state.get("discovery_context", {}),
+        existing=existing_ctx,
         region_override=state.get("region_override"),
     )
     missing_count = len(ctx["missing_dimensions"])
 
-    # Ask clarifying questions only when criteria are incomplete, not forced, no prior proposal, and under 2 turns
+    # Ask open-ended clarifying questions when criteria are incomplete, not forced, no prior proposal, and under 2 substantive turns
     needs_clarification = (
         (not force_generate)
         and (existing_proposal is None)
@@ -721,10 +1161,9 @@ async def interviewer_node(state: ScopePilotState) -> dict[str, Any]:
     if needs_clarification:
         questions = _build_clarifying_questions(ctx)
         fallback_reply = (
-            f"I've mapped your initial brief to **{DOMAIN_LABELS.get(ctx['domain'], ctx['project_title'])}**. "
-            "Before our architecture, financial modeling, and risk agents build your 3 delivery options "
-            "and 5-pillar feasibility study, please clarify a few key scoping dimensions below "
-            "(or click **Generate Proposal Now** to proceed with benchmark assumptions)."
+            f"I've mapped your brief to **{DOMAIN_LABELS.get(ctx['domain'], ctx['project_title'])}**. "
+            "To give you an honest feasibility verdict (including flagging **No-Go** if budget, timeline, or ROI don't work), "
+            "answer any of these open-ended questions in your own words below—or click **Generate Now** to proceed with benchmark assumptions:"
         )
         llm_out = await router.complete_json(
             agent_name="interviewer",
@@ -747,7 +1186,7 @@ async def interviewer_node(state: ScopePilotState) -> dict[str, Any]:
             _trace(
                 "Interviewer",
                 "completed",
-                f"Prepared {len(final_questions)} targeted discovery questions ({router.active_provider}).",
+                f"Prepared {len(final_questions)} open-ended discovery questions ({router.active_provider}).",
                 detail={
                     "captured": ctx["captured_dimensions"],
                     "missing": ctx["missing_dimensions"],
@@ -1375,6 +1814,8 @@ async def feasibility_node(state: ScopePilotState) -> dict[str, Any]:
             "timeline_weeks": int(rec_option["timeline_weeks"]),
             "budget_envelope_usd": ctx.get("budget_envelope_usd"),
             "capex_usd": capex,
+            "requested_timeline_weeks": ctx.get("requested_timeline_weeks"),
+            "operational_risk_penalty": float(ctx.get("operational_risk_penalty", 0.0)),
         },
     )
 

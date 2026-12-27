@@ -108,7 +108,7 @@ async def chat_stream(
         ]
         existing_proposal = (
             dict(session_obj.proposals[-1].report_json)
-            if session_obj.proposals
+            if (session_obj.proposals and session_obj.status != "awaiting_clarification")
             else None
         )
 

@@ -146,6 +146,8 @@ def tool_score_feasibility_matrix(
     budget_envelope_usd: float | None,
     capex_usd: float,
     pillar_notes: dict[str, dict[str, Any]] | None = None,
+    requested_timeline_weeks: int | None = None,
+    operational_risk_penalty: float = 0.0,
 ) -> dict[str, Any]:
     """Deterministically score the 5 feasibility pillars and derive Go / Conditional Go / No-Go."""
     return score_feasibility_matrix(
@@ -158,6 +160,8 @@ def tool_score_feasibility_matrix(
         budget_envelope_usd=budget_envelope_usd,
         capex_usd=capex_usd,
         pillar_notes=pillar_notes,
+        requested_timeline_weeks=requested_timeline_weeks,
+        operational_risk_penalty=operational_risk_penalty,
     )
 
 

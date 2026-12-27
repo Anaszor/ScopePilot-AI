@@ -190,3 +190,67 @@ async def test_rbac_guards_and_workspace_defaults() -> None:
             },
         )
         assert unauth_put.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_nogo_verdict_reask_dynamic_questions_and_dataset_api() -> None:
+    await seed_database()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        # 1. Domain-specific open-ended questions must differ between Logistics and FinTech
+        r_log = await client.post("/api/chat", json={"message": "I want a warehouse system"})
+        r_fin = await client.post("/api/chat", json={"message": "I want a fintech digital wallet"})
+        q_log = [
+            q["question"]
+            for q in next(e for e in _parse_sse_stream(r_log.text) if e["event"] == "clarification")[
+                "data"
+            ]["clarifying_questions"]
+        ]
+        q_fin = [
+            q["question"]
+            for q in next(e for e in _parse_sse_stream(r_fin.text) if e["event"] == "clarification")[
+                "data"
+            ]["clarifying_questions"]
+        ]
+        assert q_log != q_fin
+
+        # 2. Severely underfunded + impossible deadline project MUST produce No-Go
+        r_nogo = await client.post(
+            "/api/chat",
+            json={
+                "message": (
+                    "We want a full custom SAP-integrated enterprise warehouse + mobile app for 12 users "
+                    "in North America with a max budget of $15,000 and hard deadline of 3 weeks, "
+                    "expected annual savings $18,000."
+                ),
+                "force_generate": True,
+            },
+        )
+        assert r_nogo.status_code == 200
+        events_nogo = _parse_sse_stream(r_nogo.text)
+        sess_id = next(e for e in events_nogo if e["event"] == "session")["data"]["session_id"]
+        prop = next(e for e in events_nogo if e["event"] == "proposal")["data"]["proposal"]
+        assert prop["feasibility"]["verdict"] == "No-Go"
+
+        # 3. User can re-ask discovery questions inside the same session after a proposal exists
+        r_reask = await client.post(
+            "/api/chat",
+            json={"session_id": sess_id, "message": "Re-ask discovery questions"},
+        )
+        assert r_reask.status_code == 200
+        events_reask = _parse_sse_stream(r_reask.text)
+        clar_evt = next(e for e in events_reask if e["event"] == "clarification")
+        assert len(clar_evt["data"]["clarifying_questions"]) >= 3
+
+        # 4. Dataset API returns balanced Go / Conditional Go / No-Go summary and CSV download
+        ds_res = await client.get("/api/dataset/summary?verdict=No-Go&limit=10")
+        assert ds_res.status_code == 200
+        ds_data = ds_res.json()
+        assert ds_data["total_records"] >= 1000
+        assert ds_data["verdict_distribution"].get("No-Go", 0) >= 200
+        assert len(ds_data["samples"]) == 10
+        assert all(s["verdict"] == "No-Go" for s in ds_data["samples"])
+
+        csv_res = await client.get("/api/dataset/download?format=csv")
+        assert csv_res.status_code == 200
+        assert "verdict_reason" in csv_res.text.splitlines()[0]
+

@@ -242,6 +242,8 @@ def score_feasibility_matrix(
     budget_envelope_usd: float | None,
     capex_usd: float,
     pillar_notes: dict[str, dict[str, Any]] | None = None,
+    requested_timeline_weeks: int | None = None,
+    operational_risk_penalty: float = 0.0,
 ) -> dict[str, Any]:
     """Deterministically score all 5 feasibility pillars and compute Go / Conditional Go / No-Go."""
     notes = pillar_notes or {}
@@ -255,9 +257,11 @@ def score_feasibility_matrix(
     elif roi_percent >= 25:
         fin_score += 20.0
     elif roi_percent >= 0:
-        fin_score += 8.0
+        fin_score += 6.0
+    elif roi_percent >= -25:
+        fin_score -= 24.0
     else:
-        fin_score -= 22.0
+        fin_score -= 36.0
 
     if payback_months is not None:
         if payback_months <= 12:
@@ -267,39 +271,68 @@ def score_feasibility_matrix(
         elif payback_months <= 28:
             fin_score += 3.0
         else:
-            fin_score -= 8.0
+            fin_score -= 10.0
     else:
-        fin_score -= 18.0
+        fin_score -= 22.0
 
+    budget_gap_ratio: float | None = None
     if budget_envelope_usd is not None and budget_envelope_usd > 0:
-        ratio = capex_usd / budget_envelope_usd
-        if ratio <= 0.95:
+        budget_gap_ratio = capex_usd / budget_envelope_usd
+        if budget_gap_ratio <= 0.95:
             fin_score += 6.0
-        elif ratio <= 1.15:
+        elif budget_gap_ratio <= 1.15:
             fin_score -= 4.0
-        elif ratio <= 1.40:
-            fin_score -= 14.0
+        elif budget_gap_ratio <= 1.40:
+            fin_score -= 16.0
+        elif budget_gap_ratio <= 2.20:
+            fin_score -= 30.0
         else:
-            fin_score -= 24.0
-    fin_score = round(max(15.0, min(98.0, fin_score)), 1)
+            # Severe underfunding (e.g. $15k budget for a $150k build)
+            fin_score -= 48.0
+            fin_score = min(fin_score, 26.0)
+    fin_score = round(max(8.0, min(98.0, fin_score)), 1)
 
     # 2. Technical Feasibility (0-100)
-    tech_base = {"Low": 88.0, "Medium": 80.0, "High": 70.0}.get(complexity, 78.0)
-    tech_score = round(max(30.0, min(96.0, tech_base - max(0, integrations_count - 2) * 3.5)), 1)
+    tech_base = {"Low": 88.0, "Medium": 80.0, "High": 68.0}.get(complexity, 78.0)
+    tech_score = round(max(20.0, min(96.0, tech_base - max(0, integrations_count - 2) * 4.5)), 1)
 
     # 3. Operational Feasibility (0-100)
-    ops_base = {"Low": 86.0, "Medium": 77.0, "High": 69.0}.get(complexity, 76.0)
-    ops_score = round(max(35.0, min(95.0, ops_base - (2.0 if integrations_count >= 4 else 0.0))), 1)
+    ops_base = {"Low": 86.0, "Medium": 77.0, "High": 67.0}.get(complexity, 76.0)
+    ops_score = round(
+        max(
+            18.0,
+            min(
+                95.0,
+                ops_base - (3.0 if integrations_count >= 4 else 0.0) - max(0.0, operational_risk_penalty),
+            ),
+        ),
+        1,
+    )
 
     # 4. Schedule Feasibility (0-100)
     expected_weeks = {"Low": 10, "Medium": 16, "High": 24}.get(complexity, 16)
-    sched_delta = timeline_weeks - expected_weeks
-    sched_score = 82.0 + (sched_delta * 1.6) - max(0, integrations_count - 2) * 2.5
-    sched_score = round(max(30.0, min(96.0, sched_score)), 1)
+    effective_target_weeks = (
+        max(1, int(requested_timeline_weeks))
+        if requested_timeline_weeks is not None and requested_timeline_weeks > 0
+        else int(timeline_weeks)
+    )
+    if effective_target_weeks < expected_weeks:
+        compression_ratio = effective_target_weeks / max(1, expected_weeks)
+        if compression_ratio < 0.35:
+            # Impossible schedule compression (e.g. 2-4 weeks for a 16-24 week build)
+            sched_score = 18.0 + (compression_ratio * 30.0)
+        elif compression_ratio < 0.60:
+            sched_score = 32.0 + (compression_ratio * 42.0)
+        else:
+            sched_score = 82.0 + ((effective_target_weeks - expected_weeks) * 2.8)
+    else:
+        sched_score = 82.0 + ((effective_target_weeks - expected_weeks) * 1.4)
+    sched_score -= max(0, integrations_count - 2) * 2.5
+    sched_score = round(max(12.0, min(96.0, sched_score)), 1)
 
     # 5. Legal & Compliance Feasibility (0-100)
-    legal_score = 88.0 - (compliance_count * 5.5) - (4.0 if complexity == "High" else 0.0)
-    legal_score = round(max(40.0, min(96.0, legal_score)), 1)
+    legal_score = 88.0 - (compliance_count * 6.0) - (5.0 if complexity == "High" else 0.0)
+    legal_score = round(max(25.0, min(96.0, legal_score)), 1)
 
     raw_scores = {
         "Financial": fin_score,
@@ -309,18 +342,44 @@ def score_feasibility_matrix(
         "Legal & Compliance": legal_score,
     }
 
+    budget_summary_clause = ""
+    if budget_gap_ratio is not None and budget_envelope_usd is not None:
+        if budget_gap_ratio > 1.4:
+            budget_summary_clause = (
+                f" Stated budget (${budget_envelope_usd:,.0f}) covers only "
+                f"{round((budget_envelope_usd / max(capex_usd, 1.0)) * 100)}% of estimated CapEx (${capex_usd:,.0f})."
+            )
+        else:
+            budget_summary_clause = (
+                f" CapEx (${capex_usd:,.0f}) aligns within stated budget envelope (${budget_envelope_usd:,.0f})."
+            )
+
+    schedule_summary = (
+        f"Requested {effective_target_weeks}-week deadline vs. realistic {expected_weeks}-week "
+        f"delivery baseline ({'severely compressed — high schedule failure risk' if effective_target_weeks < expected_weeks * 0.65 else 'realistic phased cadence'})."
+    )
+
     default_meta: dict[str, dict[str, Any]] = {
         "Financial": {
             "summary": (
                 f"Projected 3-year ROI is {roi_percent:.1f}% with payback in "
                 f"{payback_months if payback_months is not None else '36+'} months."
+                f"{budget_summary_clause}"
             ),
             "key_factors": [
                 f"CapEx of ${capex_usd:,.0f} evaluated deterministically against SQL rate cards",
                 "3-Year TCO includes cloud infrastructure and 18% annual support OpEx",
-                "Sensitivity model validates break-even resilience under +20% overrun",
+                (
+                    f"CRITICAL: Budget shortfall of ${max(0.0, capex_usd - budget_envelope_usd):,.0f} vs stated envelope"
+                    if budget_envelope_usd is not None and capex_usd > budget_envelope_usd * 1.25
+                    else "Sensitivity model validates break-even resilience under +20% overrun"
+                ),
             ],
-            "mitigation_focus": "Stage CapEx via milestone gates and capture quick wins in month 1.",
+            "mitigation_focus": (
+                "Do not commit custom build CapEx at current budget; evaluate off-the-shelf SaaS or narrow scope by 60%+."
+                if (roi_percent < 0 or (budget_gap_ratio is not None and budget_gap_ratio > 1.8))
+                else "Stage CapEx via milestone gates and capture quick wins in month 1."
+            ),
         },
         "Technical": {
             "summary": (
@@ -347,16 +406,17 @@ def score_feasibility_matrix(
             "mitigation_focus": "Run pilot rollout with power users 3 weeks prior to full cutover.",
         },
         "Schedule": {
-            "summary": (
-                f"Target {timeline_weeks}-week phased roadmap with two-week sprints and "
-                "explicit phase exit criteria."
-            ),
+            "summary": schedule_summary,
             "key_factors": [
+                f"Baseline effort requires ~{expected_weeks} weeks for {complexity} complexity",
                 "Critical path sits on third-party API credentials & data cleanup",
-                "Incremental release milestones de-risk big-bang delivery",
                 "Built-in 15% engineering contingency absorbs integration variance",
             ],
-            "mitigation_focus": "Freeze MVP scope by Week 2 and provision sandbox environments early.",
+            "mitigation_focus": (
+                f"Extend launch deadline to at least {max(8, int(expected_weeks * 0.7))} weeks or switch to Buy/No-Code."
+                if effective_target_weeks < expected_weeks * 0.65
+                else "Freeze MVP scope by Week 2 and provision sandbox environments early."
+            ),
         },
         "Legal & Compliance": {
             "summary": (
@@ -395,25 +455,42 @@ def score_feasibility_matrix(
         )
 
     overall_score = round(overall_score, 1)
-    min_pillar = min(raw_scores.values())
+    min_pillar_name = min(raw_scores, key=lambda k: raw_scores[k])
+    min_pillar = raw_scores[min_pillar_name]
 
-    if overall_score >= 76.0 and min_pillar >= 62.0 and roi_percent >= 25.0:
+    fatal_reasons: list[str] = []
+    if roi_percent < 0.0:
+        fatal_reasons.append(f"negative 3-year ROI ({roi_percent:.1f}%)")
+    if budget_gap_ratio is not None and budget_gap_ratio > 2.0 and budget_envelope_usd is not None:
+        fatal_reasons.append(
+            f"severe budget shortfall (${budget_envelope_usd:,.0f} stated vs ${capex_usd:,.0f} required CapEx)"
+        )
+    if effective_target_weeks < expected_weeks * 0.45:
+        fatal_reasons.append(
+            f"unrealistic {effective_target_weeks}-week timeline vs {expected_weeks}-week engineering baseline"
+        )
+    if min_pillar < 38.0 and not fatal_reasons:
+        fatal_reasons.append(f"critical blocker in {min_pillar_name} ({min_pillar}/100)")
+
+    if overall_score >= 76.0 and min_pillar >= 62.0 and roi_percent >= 25.0 and not fatal_reasons:
         verdict = "Go"
         justification = (
             f"Overall feasibility score is {overall_score}/100 with no pillar below 62 and "
             f"strong deterministic ROI ({roi_percent:.1f}%). Proceed with the Balanced option."
         )
-    elif overall_score >= 56.0 and min_pillar >= 42.0:
+    elif overall_score >= 56.0 and min_pillar >= 42.0 and not fatal_reasons:
         verdict = "Conditional Go"
         justification = (
-            f"Overall feasibility score is {overall_score}/100. The initiative is viable, "
-            "provided key scope, integration, or compliance conditions are met before full CapEx."
+            f"Overall feasibility score is {overall_score}/100 (lowest pillar: {min_pillar_name} at {min_pillar}/100). "
+            "The initiative is viable provided key scope, budget, integration, or compliance conditions are met before full CapEx."
         )
     else:
         verdict = "No-Go"
+        reason_text = "; ".join(fatal_reasons) if fatal_reasons else f"overall score {overall_score}/100"
         justification = (
-            f"Overall feasibility score is {overall_score}/100 (minimum pillar {min_pillar}/100, "
-            f"ROI {roi_percent:.1f}%). Re-scope into a narrower MVP or validate benefits before build."
+            f"NOT FEASIBLE as currently scoped (score {overall_score}/100) due to {reason_text}. "
+            "Do not approve custom full build yet — either buy off-the-shelf SaaS, cut scope to a lean prototype, "
+            "or align budget, timeline, and business case before committing capital."
         )
 
     conditions = [
@@ -422,10 +499,11 @@ def score_feasibility_matrix(
         "Validate regional compliance and RBAC policies prior to production data load",
     ]
     if verdict == "No-Go":
-        conditions.insert(
-            0,
-            "Reduce initial CapEx by 30-40% via Lean MVP or Buy/Hybrid option before committing funds",
-        )
+        conditions = [
+            f"Resolve primary feasibility blocker first: {'; '.join(fatal_reasons) if fatal_reasons else 'business case deficit'}",
+            "Evaluate off-the-shelf SaaS (Buy) or no-code validation before funding custom software",
+            "Re-scope to a single high-ROI workflow or realign budget & timeline expectations",
+        ]
 
     return {
         "overall_score": overall_score,

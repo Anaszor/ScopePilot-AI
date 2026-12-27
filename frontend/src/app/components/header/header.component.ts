@@ -5,6 +5,8 @@ import { FormsModule } from '@angular/forms';
 import {
   AdminUserItem,
   ApiService,
+  DatasetSample,
+  DatasetSummary,
   LlmProviderOption,
   RateCardItem,
   WorkspaceDefaults,
@@ -50,6 +52,17 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
 
       <!-- Utility & Action Controls -->
       <div class="flex items-center gap-1.5 shrink-0">
+        <!-- Dataset Explorer Button -->
+        <button
+          id="dataset-explorer-btn"
+          type="button"
+          class="hidden md:inline-flex items-center gap-1 rounded-lg border border-[var(--sp-border-strong)] bg-[var(--sp-surface-2)] hover:bg-[var(--sp-surface-hover)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--sp-text-2)] hover:text-[var(--sp-text)] transition whitespace-nowrap"
+          title="Explore & download the 1,200-row Go / Conditional Go / No-Go dataset"
+          (click)="openDatasetModal()"
+        >
+          <span>Dataset</span>
+        </button>
+
         <!-- Currency Switcher -->
         <select
           id="currency-select"
@@ -484,6 +497,179 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
         </div>
       </div>
     }
+
+    <!-- Feasibility Dataset Explorer & Download Modal -->
+    @if (api.showDatasetModal()) {
+      <div
+        class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-[3px] p-0 sm:p-4"
+        (click)="api.showDatasetModal.set(false)"
+      >
+        <div
+          class="w-full sm:max-w-4xl rounded-t-2xl sm:rounded-2xl bg-[var(--sp-surface)] border border-[var(--sp-border-strong)] shadow-2xl p-5 space-y-4 max-h-[90dvh] flex flex-col overflow-hidden"
+          (click)="$event.stopPropagation()"
+        >
+          <div class="flex items-start justify-between gap-3 shrink-0">
+            <div>
+              <h2 class="text-sm font-bold text-[var(--sp-text)]">
+                ScopePilot Feasibility Dataset (1,200 Ground-Truth Cases)
+              </h2>
+              <p class="text-xs text-[var(--sp-text-muted)] mt-0.5">
+                Deterministic Go, Conditional Go, and No-Go project briefs across 12 industries &amp; 5 regions—ready for ML fine-tuning, evaluation, or one-click testing in chat.
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-label="Close dataset modal"
+              class="rounded-lg p-1.5 text-[var(--sp-text-muted)] hover:bg-[var(--sp-surface-hover)] hover:text-[var(--sp-text)] transition"
+              (click)="api.showDatasetModal.set(false)"
+            >
+              ✕
+            </button>
+          </div>
+
+          @if (datasetSummary(); as ds) {
+            <!-- Verdict Breakdown & Download Bar -->
+            <div class="flex flex-wrap items-center justify-between gap-3 shrink-0">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  class="rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition"
+                  [ngClass]="
+                    datasetVerdictFilter === 'all'
+                      ? 'bg-ink-900 text-white border-ink-900 dark:bg-emerald-600 dark:border-emerald-600'
+                      : 'bg-[var(--sp-surface-2)] text-[var(--sp-text-2)] border-[var(--sp-border)]'
+                  "
+                  (click)="filterDataset('all')"
+                >
+                  All ({{ ds.total_records }})
+                </button>
+                <button
+                  type="button"
+                  class="rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition"
+                  [ngClass]="
+                    datasetVerdictFilter === 'Go'
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
+                  "
+                  (click)="filterDataset('Go')"
+                >
+                  Go ({{ ds.verdict_distribution['Go'] || 0 }})
+                </button>
+                <button
+                  type="button"
+                  class="rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition"
+                  [ngClass]="
+                    datasetVerdictFilter === 'Conditional Go'
+                      ? 'bg-amber-600 text-white border-amber-600'
+                      : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25'
+                  "
+                  (click)="filterDataset('Conditional Go')"
+                >
+                  Conditional Go ({{ ds.verdict_distribution['Conditional Go'] || 0 }})
+                </button>
+                <button
+                  type="button"
+                  class="rounded-lg px-2.5 py-1 text-[11px] font-semibold border transition"
+                  [ngClass]="
+                    datasetVerdictFilter === 'No-Go'
+                      ? 'bg-rose-600 text-white border-rose-600'
+                      : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25'
+                  "
+                  (click)="filterDataset('No-Go')"
+                >
+                  No-Go ({{ ds.verdict_distribution['No-Go'] || 0 }})
+                </button>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <a
+                  [href]="api.getDatasetDownloadUrl('csv')"
+                  download="scopepilot_feasibility_dataset.csv"
+                  class="sp-btn-accent px-3 py-1.5 text-[11px]"
+                >
+                  Download CSV
+                </a>
+                <a
+                  [href]="api.getDatasetDownloadUrl('jsonl')"
+                  download="scopepilot_feasibility_dataset.jsonl"
+                  class="sp-btn-secondary px-3 py-1.5 text-[11px]"
+                >
+                  Download JSONL
+                </a>
+              </div>
+            </div>
+
+            <!-- Preview Table -->
+            <div class="flex-1 overflow-y-auto border border-[var(--sp-border)] rounded-xl">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead class="sticky top-0 bg-[var(--sp-surface-2)] border-b border-[var(--sp-border)] text-[10.5px] uppercase tracking-wider text-[var(--sp-text-muted)]">
+                  <tr>
+                    <th class="py-2 px-3 font-semibold">ID / Domain</th>
+                    <th class="py-2 px-3 font-semibold">Project Brief</th>
+                    <th class="py-2 px-3 font-semibold text-right">Budget vs CapEx</th>
+                    <th class="py-2 px-3 font-semibold text-right">ROI / Score</th>
+                    <th class="py-2 px-3 font-semibold">Verdict</th>
+                    <th class="py-2 px-3 font-semibold text-right">Test</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[var(--sp-border)]">
+                  @for (row of ds.samples; track row.id) {
+                    <tr class="hover:bg-[var(--sp-surface-2)]/60 transition">
+                      <td class="py-2.5 px-3 align-top whitespace-nowrap">
+                        <div class="font-mono font-bold text-[var(--sp-text)]">{{ row.id }}</div>
+                        <div class="text-[10.5px] text-[var(--sp-text-muted)] capitalize">
+                          {{ row.domain.replace('_', ' ') }} · {{ row.region }}
+                        </div>
+                      </td>
+                      <td class="py-2.5 px-3 align-top text-[11px] text-[var(--sp-text-2)] max-w-sm">
+                        <p class="line-clamp-2 leading-snug">{{ row.text }}</p>
+                      </td>
+                      <td class="py-2.5 px-3 align-top text-right font-mono text-[11px] whitespace-nowrap sp-tabular">
+                        <div class="text-[var(--sp-text)]">{{ theme.formatMoney(row.stated_budget_usd) }}</div>
+                        <div class="text-[10px] text-[var(--sp-text-muted)]">vs {{ theme.formatMoney(row.estimated_capex_usd) }}</div>
+                      </td>
+                      <td class="py-2.5 px-3 align-top text-right font-mono text-[11px] whitespace-nowrap sp-tabular">
+                        <div [ngClass]="row.roi_percent >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'">
+                          {{ row.roi_percent }}%
+                        </div>
+                        <div class="text-[10px] text-[var(--sp-text-muted)]">{{ row.overall_score }}/100</div>
+                      </td>
+                      <td class="py-2.5 px-3 align-top whitespace-nowrap">
+                        <span
+                          class="rounded-md px-2 py-0.5 text-[10px] font-bold uppercase"
+                          [ngClass]="
+                            row.verdict === 'Go'
+                              ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25'
+                              : row.verdict === 'Conditional Go'
+                                ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/25'
+                                : 'bg-rose-500/12 text-rose-700 dark:text-rose-300 border border-rose-500/25'
+                          "
+                        >
+                          {{ row.verdict }}
+                        </span>
+                      </td>
+                      <td class="py-2.5 px-3 align-top text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          class="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+                          (click)="runDatasetSample(row)"
+                        >
+                          Run →
+                        </button>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <div class="py-10 text-center text-xs text-[var(--sp-text-muted)]">
+              Loading feasibility dataset...
+            </div>
+          }
+        </div>
+      </div>
+    }
   `,
 })
 export class HeaderComponent {
@@ -500,6 +686,10 @@ export class HeaderComponent {
   readonly testing = signal<boolean>(false);
   readonly testStatus = signal<{ ok: boolean; message: string } | null>(null);
 
+  // Dataset modal state
+  readonly datasetSummary = signal<DatasetSummary | null>(null);
+  datasetVerdictFilter = 'all';
+
   // Admin modal state
   readonly adminTab = signal<'defaults' | 'rates' | 'users'>('defaults');
   readonly adminNotice = signal<string | null>(null);
@@ -512,6 +702,27 @@ export class HeaderComponent {
     default_contingency_percent: 15,
     default_strategy: 'Hybrid',
   };
+
+  async openDatasetModal(): Promise<void> {
+    this.api.showDatasetModal.set(true);
+    await this.filterDataset(this.datasetVerdictFilter);
+  }
+
+  async filterDataset(verdict: string): Promise<void> {
+    this.datasetVerdictFilter = verdict;
+    try {
+      const summary = await this.api.getDatasetSummary(verdict, undefined, 40);
+      this.datasetSummary.set(summary);
+    } catch {
+      this.datasetSummary.set(null);
+    }
+  }
+
+  runDatasetSample(row: DatasetSample): void {
+    this.api.showDatasetModal.set(false);
+    this.api.startNewSession();
+    void this.api.sendMessage(row.text, true, row.region);
+  }
 
   availableModels(): string[] {
     if (this.draftProvider === 'builtin') {

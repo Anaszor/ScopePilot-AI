@@ -6,7 +6,6 @@ import {
   computed,
   effect,
   inject,
-  signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
@@ -33,7 +32,7 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
             <span class="text-[var(--sp-border-strong)]">/</span>
             <select
               aria-label="Recent advisory sessions"
-              class="max-w-[165px] truncate bg-transparent border-0 text-[11px] font-medium text-[var(--sp-text)] focus:outline-none cursor-pointer"
+              class="max-w-[140px] truncate bg-transparent border-0 text-[11px] font-medium text-[var(--sp-text)] focus:outline-none cursor-pointer"
               [value]="api.sessionId() ?? ''"
               (change)="onSessionSelect($event)"
             >
@@ -58,9 +57,19 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
             </button>
           } @else if (api.activeProposal()) {
             <button
+              id="reask-questions-btn"
+              type="button"
+              class="sp-btn-secondary px-2 py-1 text-[11px]"
+              title="Re-enter open-ended discovery or scope a new idea"
+              [disabled]="api.isStreaming()"
+              (click)="reaskDiscovery()"
+            >
+              Re-Ask
+            </button>
+            <button
               id="regenerate-proposal-btn"
               type="button"
-              class="sp-btn-secondary px-2.5 py-1 text-[11px]"
+              class="sp-btn-secondary px-2 py-1 text-[11px]"
               [disabled]="api.isStreaming()"
               (click)="generateNow()"
             >
@@ -76,17 +85,18 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
         class="flex-1 overflow-y-auto px-5 py-6 space-y-5 min-h-0"
       >
         @if (api.messages().length === 0) {
-          <div class="h-full flex flex-col justify-center max-w-md mx-auto space-y-7 py-4">
+          <div class="h-full flex flex-col justify-center max-w-md mx-auto space-y-6 py-4">
             <div class="space-y-2">
               <h3 class="text-[17px] font-semibold tracking-[-0.02em] text-[var(--sp-text)]">
                 What are we scoping today?
               </h3>
               <p class="text-xs text-[var(--sp-text-muted)] leading-relaxed">
-                Describe your project idea, target users, or constraints below—or start from a template.
+                Describe any project idea, budget, or deadline in your own words—ScopePilot evaluates
+                both viable (**Go**) and unrealistic (**No-Go**) cases honestly.
               </p>
             </div>
 
-            <!-- Unslopped Clean Prompt List (Hairline Rows, Zero Card Clutter) -->
+            <!-- Unslopped Clean Prompt List -->
             <div class="space-y-1.5">
               <div class="text-[10px] font-semibold uppercase tracking-[0.09em] text-[var(--sp-text-muted)] px-1">
                 Examples
@@ -95,13 +105,20 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
                 @for (starter of starterPrompts; track starter.label) {
                   <button
                     type="button"
-                    class="group w-full text-left py-3 px-2 -mx-2 rounded-lg hover:bg-[var(--sp-surface-2)] transition flex items-center justify-between gap-3"
+                    class="group w-full text-left py-2.5 px-2 -mx-2 rounded-lg hover:bg-[var(--sp-surface-2)] transition flex items-center justify-between gap-3"
                     [disabled]="api.isStreaming()"
                     (click)="sendStarter(starter.prompt)"
                   >
                     <div class="min-w-0">
-                      <div class="text-[12.5px] font-medium text-[var(--sp-text)] truncate">
-                        {{ starter.label }}
+                      <div class="flex items-center gap-2">
+                        <span class="text-[12.5px] font-medium text-[var(--sp-text)] truncate">
+                          {{ starter.label }}
+                        </span>
+                        @if (starter.badge) {
+                          <span class="rounded px-1.5 py-0.5 text-[9.5px] font-bold uppercase bg-rose-500/12 text-rose-700 dark:text-rose-300 border border-rose-500/25 shrink-0">
+                            {{ starter.badge }}
+                          </span>
+                        }
                       </div>
                       <div class="text-[11px] text-[var(--sp-text-muted)] truncate mt-0.5">
                         {{ starter.meta }}
@@ -146,57 +163,43 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
                 [innerHTML]="formatRichMarkdown(msg.content)"
               ></div>
 
-              <!-- Interactive Clarifying Questions + Clickable Quick-Reply Chips -->
+              <!-- Open-Ended Discovery Prompts + Optional Insert-to-Draft Examples -->
               @if (msg.clarifying_questions && msg.clarifying_questions.length > 0) {
                 <div class="w-full pt-2 space-y-2.5">
+                  <div class="text-[11px] text-[var(--sp-text-muted)]">
+                    Reply naturally in your own words below—or tap any example to insert &amp; edit it in your message:
+                  </div>
+
                   @for (q of msg.clarifying_questions; track q.id) {
                     <div
-                      class="rounded-xl border border-[var(--sp-border)] bg-[var(--sp-surface-2)]/55 p-3.5"
+                      class="rounded-xl border border-[var(--sp-border)] bg-[var(--sp-surface-2)]/55 p-3.5 space-y-2"
                     >
-                      <span
-                        class="text-[10px] font-semibold uppercase tracking-[0.08em] text-emerald-700 dark:text-emerald-400"
-                      >
-                        {{ formatDimension(q.dimension) }}
-                      </span>
-                      <p class="text-xs font-semibold text-[var(--sp-text)] mt-0.5">
-                        {{ q.question }}
-                      </p>
-                      <p class="text-[11px] text-[var(--sp-text-muted)] mt-0.5 mb-2.5 leading-snug">
-                        {{ q.why_it_matters }}
-                      </p>
-                      <div class="flex flex-wrap gap-1.5">
+                      <div>
+                        <span
+                          class="text-[10px] font-semibold uppercase tracking-[0.08em] text-emerald-700 dark:text-emerald-400"
+                        >
+                          {{ formatDimension(q.dimension) }}
+                        </span>
+                        <p class="text-xs font-semibold text-[var(--sp-text)] mt-0.5 leading-snug">
+                          {{ q.question }}
+                        </p>
+                        <p class="text-[11px] text-[var(--sp-text-muted)] mt-0.5 leading-snug">
+                          {{ q.why_it_matters }}
+                        </p>
+                      </div>
+
+                      <div class="flex flex-wrap gap-1.5 pt-0.5">
                         @for (chip of q.quick_replies; track chip) {
                           <button
                             type="button"
-                            class="rounded-full border px-3 py-1 text-[11px] font-medium transition active:scale-[0.98]"
-                            [ngClass]="
-                              isChipSelected(q.id, chip)
-                                ? 'border-emerald-600 bg-emerald-600 text-white'
-                                : 'border-[var(--sp-border-strong)] bg-[var(--sp-surface)] text-[var(--sp-text-2)] hover:border-emerald-600/60 hover:text-[var(--sp-text)]'
-                            "
-                            (click)="toggleChip(q.id, q.dimension, chip)"
+                            class="rounded-full border border-[var(--sp-border-strong)] bg-[var(--sp-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--sp-text-2)] hover:border-emerald-600/60 hover:text-[var(--sp-text)] transition active:scale-[0.98]"
+                            title="Insert example into your message box"
+                            (click)="insertExampleIntoDraft(q.dimension, chip)"
                           >
-                            {{ chip }}
+                            + {{ chip }}
                           </button>
                         }
                       </div>
-                    </div>
-                  }
-
-                  @if (selectedChipCount() > 0) {
-                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      <span class="text-[11px] text-[var(--sp-text-muted)]">
-                        {{ selectedChipCount() }} selected
-                      </span>
-                      <button
-                        id="submit-quick-replies-btn"
-                        type="button"
-                        class="sp-btn-accent w-full sm:w-auto"
-                        [disabled]="api.isStreaming()"
-                        (click)="submitSelectedChips()"
-                      >
-                        Submit Answers &amp; Build Proposal
-                      </button>
                     </div>
                   }
                 </div>
@@ -236,7 +239,7 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
         }
       </div>
 
-      <!-- Post-Proposal Quick Follow-Up Suggestions -->
+      <!-- Post-Proposal Quick Follow-Up / Challenge Suggestions -->
       @if (api.activeProposal() && !api.isStreaming()) {
         <div
           class="px-4 py-2 border-t border-[var(--sp-border)] flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0"
@@ -256,7 +259,7 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
       <!-- Collapsible Live SSE Agent Trace -->
       <sp-agent-trace />
 
-      <!-- Clean Elevated Composer (No Muddy Double-Box) -->
+      <!-- Clean Elevated Composer -->
       <form
         class="px-4 pb-4 pt-2 bg-[var(--sp-surface)] shrink-0"
         (ngSubmit)="onSubmit()"
@@ -265,12 +268,13 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
           class="rounded-2xl border border-[var(--sp-border-strong)] bg-[var(--sp-surface)] shadow-[0_2px_10px_-4px_rgba(15,23,42,0.08)] focus-within:border-emerald-600 focus-within:shadow-[0_0_0_3px_rgba(4,120,87,0.08)] transition px-3.5 pt-2.5 pb-2 space-y-2"
         >
           <textarea
+            #chatInput
             id="chat-input"
             name="draftMessage"
             rows="2"
             [(ngModel)]="draftMessage"
             (keydown.enter)="onEnterKey($event)"
-            placeholder="Describe your project or ask a question..."
+            placeholder="Reply freely, challenge budget/deadline, or ask a new question..."
             class="w-full resize-none bg-transparent border-0 p-0 text-sm sm:text-[12.5px] text-[var(--sp-text)] placeholder:text-[var(--sp-text-muted)] focus:outline-none focus:ring-0"
             [disabled]="api.isStreaming()"
           ></textarea>
@@ -321,16 +325,12 @@ import { AgentTraceComponent } from '../agent-trace/agent-trace.component';
 export class ChatPaneComponent {
   readonly api = inject(ApiService);
   @ViewChild('messagesContainer') messagesContainer?: ElementRef<HTMLDivElement>;
+  @ViewChild('chatInput') chatInput?: ElementRef<HTMLTextAreaElement>;
 
   draftMessage = '';
   selectedRegion = '';
 
-  private readonly selectedChips = signal<Record<string, string>>({});
-
   readonly hasConversation = computed(() => this.api.messages().length > 0);
-  readonly selectedChipCount = computed(
-    () => Object.keys(this.selectedChips()).length,
-  );
 
   readonly latestAgentStatus = computed(() => {
     const events = this.api.traceEvents();
@@ -345,29 +345,39 @@ export class ChatPaneComponent {
     {
       label: 'Warehouse & Order Management',
       meta: 'Logistics · Multi-site inventory, orders & ERP sync',
+      badge: '',
       prompt:
         "I want a system to manage my company's warehouses and orders, not sure where to start.",
     },
     {
       label: 'Multi-Clinic Telemedicine Platform',
       meta: 'HealthTech · HIPAA booking, EHR & Stripe payments',
+      badge: '',
       prompt:
         'We need a HIPAA-compliant telemedicine & patient booking platform for 8 clinics (400 staff, 12,000 patients) in North America, web + mobile app, EHR & Stripe payment integration, balanced budget $220k.',
     },
     {
       label: 'Regulated Digital Wallet (MENA)',
       meta: 'FinTech · QR settlement, PDPL & PCI-DSS compliance',
+      badge: '',
       prompt:
         'Scoping a cross-border digital wallet and merchant QR settlement platform for 5,000+ users in MENA with PDPL & PCI-DSS compliance, ERP accounting sync, web + mobile app.',
+    },
+    {
+      label: 'Stress Test: Enterprise ERP on $15k in 3 Weeks',
+      meta: 'Feasibility Test · Demonstrates honest No-Go verdict',
+      badge: 'No-Go Test',
+      prompt:
+        'We want a full custom SAP-integrated enterprise warehouse + iOS/Android mobile app for 12 users in North America with a max budget of $15,000 and hard deadline of 3 weeks, expected annual savings $18,000.',
     },
   ];
 
   readonly followupChips = [
+    'What if my budget is only $20,000 and deadline is 3 weeks?',
+    'Re-ask discovery questions',
     'How can we cut CapEx cost?',
     'Compare MVP vs Balanced',
     'What are the top compliance risks?',
-    'Walk me through Phase 1 timeline',
-    'Recalculate for Western Europe',
   ];
 
   constructor() {
@@ -398,6 +408,23 @@ export class ChatPaneComponent {
     );
   }
 
+  reaskDiscovery(): void {
+    void this.api.sendMessage(
+      'Re-ask discovery questions so I can adjust my answers or scope a new idea.',
+      false,
+      this.selectedRegion || undefined,
+    );
+  }
+
+  insertExampleIntoDraft(dimension: string, example: string): void {
+    const snippet = `${this.formatDimension(dimension)}: ${example}.`;
+    const current = this.draftMessage.trim();
+    this.draftMessage = current ? `${current} ${snippet}` : snippet;
+    setTimeout(() => {
+      this.chatInput?.nativeElement?.focus();
+    }, 10);
+  }
+
   onEnterKey(event: Event): void {
     const keyEvent = event as KeyboardEvent;
     if (!keyEvent.shiftKey) {
@@ -412,7 +439,6 @@ export class ChatPaneComponent {
       return;
     }
     this.draftMessage = '';
-    this.selectedChips.set({});
     void this.api.sendMessage(text, false, this.selectedRegion || undefined);
   }
 
@@ -421,40 +447,7 @@ export class ChatPaneComponent {
       this.draftMessage.trim() ||
       'Recalculate and generate the complete executive advisory proposal with current scope and best-practice assumptions.';
     this.draftMessage = '';
-    this.selectedChips.set({});
     void this.api.sendMessage(text, true, this.selectedRegion || undefined);
-  }
-
-  toggleChip(questionId: string, dimension: string, chip: string): void {
-    this.selectedChips.update((curr) => {
-      const next = { ...curr };
-      const key = `${questionId}|${dimension}`;
-      if (next[key] === chip) {
-        delete next[key];
-      } else {
-        next[key] = chip;
-      }
-      return next;
-    });
-  }
-
-  isChipSelected(questionId: string, chip: string): boolean {
-    const map = this.selectedChips();
-    return Object.entries(map).some(
-      ([k, v]) => k.startsWith(`${questionId}|`) && v === chip,
-    );
-  }
-
-  submitSelectedChips(): void {
-    const entries = Object.entries(this.selectedChips());
-    if (entries.length === 0) {
-      return;
-    }
-    const summary = entries
-      .map(([k, val]) => `${this.formatDimension(k.split('|')[1])}: ${val}`)
-      .join('. ');
-    this.selectedChips.set({});
-    void this.api.sendMessage(summary, false, this.selectedRegion || undefined);
   }
 
   formatDimension(dim: string): string {

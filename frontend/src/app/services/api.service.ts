@@ -48,6 +48,33 @@ export interface AdminUserItem {
   role: RbacRole;
 }
 
+export interface DatasetSample {
+  id: string;
+  split: string;
+  text: string;
+  domain: string;
+  complexity: 'Low' | 'Medium' | 'High';
+  region: string;
+  estimated_users: number;
+  stated_budget_usd: number;
+  requested_timeline_weeks: number;
+  estimated_capex_usd: number;
+  roi_percent: number;
+  overall_score: number;
+  verdict: 'Go' | 'Conditional Go' | 'No-Go';
+  verdict_reason: string;
+}
+
+export interface DatasetSummary {
+  total_records: number;
+  filtered_count: number;
+  verdict_distribution: Record<string, number>;
+  domain_distribution: Record<string, number>;
+  region_distribution: Record<string, number>;
+  available_formats: string[];
+  samples: DatasetSample[];
+}
+
 const LLM_STORAGE_KEY = 'scopepilot_llm_config_v1';
 
 const DEFAULT_LLM_CONFIG: LlmConnectionConfig = {
@@ -85,6 +112,7 @@ export class ApiService {
   readonly hasUnreadProposal = signal<boolean>(false);
   readonly showAiModal = signal<boolean>(false);
   readonly showAdminModal = signal<boolean>(false);
+  readonly showDatasetModal = signal<boolean>(false);
   readonly llmConfig = signal<LlmConnectionConfig>(this.loadStoredLlmConfig());
 
   readonly isLiveAiActive = computed(() => {
@@ -495,5 +523,27 @@ export class ApiService {
 
   getExportUrl(proposalId: string, format: 'pdf' | 'xlsx' | 'json'): string {
     return `${this.apiBase}/proposals/${proposalId}/export?format=${format}`;
+  }
+
+  async getDatasetSummary(
+    verdict?: string,
+    domain?: string,
+    limit = 40,
+  ): Promise<DatasetSummary> {
+    const params = new URLSearchParams();
+    params.set('limit', String(limit));
+    if (verdict && verdict !== 'all') {
+      params.set('verdict', verdict);
+    }
+    if (domain && domain !== 'all') {
+      params.set('domain', domain);
+    }
+    return firstValueFrom(
+      this.http.get<DatasetSummary>(`${this.apiBase}/dataset/summary?${params.toString()}`),
+    );
+  }
+
+  getDatasetDownloadUrl(format: 'csv' | 'jsonl'): string {
+    return `${this.apiBase}/dataset/download?format=${format}`;
   }
 }

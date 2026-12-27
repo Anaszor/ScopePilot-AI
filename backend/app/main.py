@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.routes_admin import router as admin_router
 from app.api.routes_chat import router as chat_router
+from app.api.routes_dataset import router as dataset_router
 from app.api.routes_export import router as export_router
 from app.api.routes_health import router as health_router
 from app.api.routes_proposals import router as proposals_router
@@ -85,6 +86,7 @@ from fastapi.staticfiles import StaticFiles
 app.include_router(health_router)
 app.include_router(admin_router)
 app.include_router(chat_router)
+app.include_router(dataset_router)
 app.include_router(proposals_router)
 app.include_router(export_router)
 
