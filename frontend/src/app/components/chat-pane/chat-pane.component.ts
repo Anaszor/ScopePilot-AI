@@ -373,11 +373,11 @@ export class ChatPaneComponent {
   ];
 
   readonly followupChips = [
+    'What must be changed to be feasible?',
     'What if my budget is only $20,000 and deadline is 3 weeks?',
     'Re-ask discovery questions',
     'How can we cut CapEx cost?',
     'Compare MVP vs Balanced',
-    'What are the top compliance risks?',
   ];
 
   constructor() {

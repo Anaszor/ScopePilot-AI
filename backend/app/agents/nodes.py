@@ -891,19 +891,92 @@ def _build_proposal_followup_fallback(question: str, proposal: dict[str, Any]) -
     title = proposal.get("project_title", "this initiative")
     fin = proposal.get("financials", {})
     feas = proposal.get("feasibility", {})
+    ctx = proposal.get("discovery_context", {})
     opts = proposal.get("delivery_options", [])
     mvp = next((o for o in opts if o.get("option_key") == "mvp"), opts[0] if opts else {})
     bal = next((o for o in opts if o.get("option_key") == "balanced"), opts[0] if opts else {})
     ent = next((o for o in opts if o.get("option_key") == "enterprise"), opts[-1] if opts else {})
 
-    if any(k in q for k in ("no-go", "not feasible", "always feasible", "why feasible", "why go")):
+    # 1. Prescriptive "What must change to make this feasible / Go?" handler (typo-tolerant!)
+    wants_fix_plan = any(
+        k in q
+        for k in (
+            "what must",
+            "what needs",
+            "what should change",
+            "how to make",
+            "make it feas",
+            "to be feas",
+            "become feas",
+            "how do we fix",
+            "how can we fix",
+            "turn into go",
+            "get a go",
+            "make this viable",
+            "how to pass",
+            "how can it work",
+            "fix the no-go",
+            "fix no-go",
+        )
+    )
+    if wants_fix_plan:
+        verdict = feas.get("verdict", "Conditional Go")
+        score = float(feas.get("overall_score", 0))
+        bal_capex = float(fin.get("capex_usd", 0))
+        mvp_capex = float(mvp.get("budget", {}).get("total_capex_usd", bal_capex * 0.55))
+        tco = float(fin.get("three_year_tco_usd", bal_capex * 1.5))
+        roi = float(fin.get("roi_percent", 0))
+        curr_benefit = float(fin.get("expected_annual_benefit_usd", 0))
+        stated_budget = ctx.get("budget_envelope_usd")
+        req_weeks = ctx.get("requested_timeline_weeks")
+        bal_weeks = int(bal.get("timeline_weeks", 16))
+        mvp_weeks = int(mvp.get("timeline_weeks", 10))
+        live_years = max(1.5, (36.0 - max(2.0, bal_weeks / 4.3)) / 12.0)
+        breakeven_benefit = round((tco / live_years), -3)
+        target_go_benefit = round(((tco * 1.28) / live_years), -3)
+
+        actions: list[str] = []
+        if stated_budget is not None and float(stated_budget) < bal_capex * 0.85:
+            actions.append(
+                f"- **Close the Budget Gap:** Stated budget (**${float(stated_budget):,.0f}**) is far below Balanced CapEx (**${bal_capex:,.0f}**) and even MVP CapEx (**${mvp_capex:,.0f}**). "
+                f"Either raise budget to at least **${mvp_capex:,.0f}** (MVP) / **${bal_capex:,.0f}** (Balanced), **or pivot to Buy (off-the-shelf SaaS)** under $500–$1,500/mo instead of custom code."
+            )
+        if roi < 25.0:
+            actions.append(
+                f"- **Fix the Business Case (ROI currently {roi:.1f}%):** With 3-Year TCO of **${tco:,.0f}** vs. current benefit (**${curr_benefit:,.0f}/yr**), "
+                f"the project needs at least **${breakeven_benefit:,.0f}/yr** just to break even and **${target_go_benefit:,.0f}/yr** to reach a **Go (+25%+ ROI)** verdict—either expand rollout to more users/sites or cut CapEx via MVP/SaaS."
+            )
+        if req_weeks is not None and int(req_weeks) < int(bal_weeks * 0.7):
+            actions.append(
+                f"- **Extend the Deadline:** Requested **{int(req_weeks)} weeks** is below the engineering minimum. "
+                f"Allow at least **{mvp_weeks} weeks** for a lean MVP or **{bal_weeks} weeks** for Balanced production."
+            )
+
+        weak_pillars = [p for p in feas.get("pillars", []) if float(p.get("score", 100)) < 62.0]
+        for wp in weak_pillars:
+            actions.append(
+                f"- **Raise {wp['pillar']} Pillar (currently {wp['score']}/100):** {wp['mitigation_focus']}"
+            )
+
+        if not actions:
+            actions.append(
+                f"- **{title}** is already rated **{verdict} ({score}/100)** — focus on locking Phase 1 scope, integration sandboxes, and adoption KPIs."
+            )
+
+        rec_budget = int(round(bal_capex * 1.05, -3))
+        lines = [
+            f"Here is **exactly what must change** to turn **{title}** from **{verdict} ({score}/100)** into a **Go** verdict:",
+            *actions,
+            f"\n**Want to see it flip to Go right now?** Type:\n`Recalculate with ${rec_budget:,} budget, {bal_weeks} weeks timeline, 300 users, expected benefit ${int(target_go_benefit):,}`",
+        ]
+        return "\n".join(lines)
+
+    if any(k in q for k in ("no-go", "not feasible", "not feasable", "always feasible", "always feasable", "why feasible", "why go")):
         return (
             f"**{title}** received **{feas.get('verdict')}** (**{feas.get('overall_score', 0)}/100**) because: "
             f"{feas.get('verdict_justification', '')}\n\n"
-            "Want to stress-test when this becomes **No-Go (Not Feasible)**? Just tell me a tighter constraint right here—for example:\n"
-            "- *\"What if my budget is only $20,000 and we need it in 3 weeks?\"*\n"
-            "- *\"What if we only have 10 users and expected annual savings are $25,000?\"*\n\n"
-            "I'll immediately re-run the deterministic financial & 5-pillar model with your new numbers."
+            "Ask **\"What must be changed to be feasible?\"** for the exact budget, timeline, and ROI numbers needed to flip this to **Go**, "
+            "or type a tighter/looser constraint right here to recalculate."
         )
 
     if any(k in q for k in ("dataset", "training data", "csv", "jsonl")):
@@ -949,7 +1022,7 @@ def _build_proposal_followup_fallback(question: str, proposal: dict[str, Any]) -
                 lines.append(f"- **{qw['title']}** ({qw['timeframe_weeks']}w, ${qw['estimated_cost_usd']:,.0f}): {qw['expected_impact']}")
         return "\n".join(lines)
 
-    if any(k in q for k in ("roi", "payback", "feasib", "verdict", "score", "pillar", "financial", "benefit")):
+    if any(k in q for k in ("roi", "payback", "feasib", "feasab", "verdict", "score", "pillar", "financial", "benefit")):
         pillars = feas.get("pillars", [])
         pillar_str = ", ".join(f"{p['pillar']} **{p['score']}/100**" for p in pillars)
         return (
@@ -959,7 +1032,7 @@ def _build_proposal_followup_fallback(question: str, proposal: dict[str, Any]) -
             f"Expected Annual Benefit **${fin.get('expected_annual_benefit_usd', 0):,.0f}/yr**, "
             f"3-Year ROI **{fin.get('roi_percent', 0):.1f}%**, Payback **{fin.get('payback_months') or '36+'} months**.\n"
             f"- **Justification:** {feas.get('verdict_justification', '')}\n\n"
-            "You can also stress-test overruns or delays live in **Budget, ROI & What-If**, or type a new budget/deadline here to recalculate."
+            "Ask **\"What must be changed to be feasible?\"** for exact target numbers, or stress-test live in **Budget, ROI & What-If**."
         )
 
     if any(k in q for k in ("mvp", "enterprise", "option", "compare", "build", "buy", "hybrid", "team", "stack", "architecture")):

@@ -231,6 +231,18 @@ async def test_nogo_verdict_reask_dynamic_questions_and_dataset_api() -> None:
         prop = next(e for e in events_nogo if e["event"] == "proposal")["data"]["proposal"]
         assert prop["feasibility"]["verdict"] == "No-Go"
 
+        # 2b. Asking "what must be changed to be feasable" returns exact budget/ROI/timeline prescriptions
+        r_fix = await client.post(
+            "/api/chat",
+            json={"session_id": sess_id, "message": "what must be changed to be feasable"},
+        )
+        assert r_fix.status_code == 200
+        fix_reply = next(e for e in _parse_sse_stream(r_fix.text) if e["event"] == "message")[
+            "data"
+        ]["assistant_reply"]
+        assert "exactly what must change" in fix_reply.lower()
+        assert "budget gap" in fix_reply.lower() or "business case" in fix_reply.lower()
+
         # 3. User can re-ask discovery questions inside the same session after a proposal exists
         r_reask = await client.post(
             "/api/chat",
