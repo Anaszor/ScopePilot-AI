@@ -1,4 +1,4 @@
-import { CommonModule, CurrencyPipe, DecimalPipe } from '@angular/common';
+import { CommonModule, DecimalPipe } from '@angular/common';
 import {
   AfterViewInit,
   Component,
@@ -8,6 +8,7 @@ import {
   OnDestroy,
   SimpleChanges,
   ViewChild,
+  effect,
   inject,
   signal,
 } from '@angular/core';
@@ -22,11 +23,12 @@ import {
   SensitivityScenario,
 } from '../../models/proposal.model';
 import { ApiService } from '../../services/api.service';
+import { ThemeService } from '../../services/theme.service';
 
 @Component({
   selector: 'sp-budget-roi-tab',
   standalone: true,
-  imports: [CommonModule, FormsModule, CurrencyPipe, DecimalPipe],
+  imports: [CommonModule, FormsModule, DecimalPipe],
   template: `
     <div class="space-y-6">
       <!-- Option Selector Strip -->
@@ -35,20 +37,20 @@ import { ApiService } from '../../services/api.service';
           <h3 class="sp-section-title">
             Deterministic Financial Model &amp; Budget Breakdown
           </h3>
-          <p class="text-xs text-slate-500">
-            All CapEx, Cloud OpEx, ROI, Payback, and What-If scenarios are computed by Python/SQL MCP tools.
+          <p class="text-xs text-[var(--sp-text-muted)]">
+            All CapEx, Cloud OpEx, ROI, Payback, and What-If scenarios execute via Python/SQL MCP tools.
           </p>
         </div>
 
-        <div class="inline-flex rounded-lg border border-slate-200 bg-white p-1 gap-1">
+        <div class="inline-flex rounded-xl border border-[var(--sp-border)] bg-[var(--sp-surface-2)] p-1 gap-1">
           @for (opt of proposal.delivery_options; track opt.option_key) {
             <button
               type="button"
-              class="rounded-md px-3 py-1 text-xs font-semibold transition"
+              class="rounded-lg px-3 py-1 text-xs font-semibold transition"
               [ngClass]="
                 activeOption().option_key === opt.option_key
-                  ? 'bg-ink-900 text-white'
-                  : 'text-slate-600 hover:bg-slate-100'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'text-[var(--sp-text-muted)] hover:text-[var(--sp-text)]'
               "
               (click)="switchOption(opt.option_key)"
             >
@@ -65,8 +67,8 @@ import { ApiService } from '../../services/api.service';
             <h4 class="sp-section-title">
               Role CapEx Distribution ({{ activeOption().budget.region }})
             </h4>
-            <p class="text-xs text-slate-500">
-              Engineering: {{ activeOption().budget.engineering_capex_usd | currency: 'USD' : 'symbol' : '1.0-0' }}
+            <p class="text-xs text-[var(--sp-text-muted)] sp-tabular">
+              Engineering: {{ theme.formatMoney(activeOption().budget.engineering_capex_usd) }}
               + {{ activeOption().budget.contingency_percent }}% Contingency
             </p>
           </div>
@@ -79,13 +81,13 @@ import { ApiService } from '../../services/api.service';
           <div class="flex items-center justify-between mb-3 gap-2">
             <div>
               <h4 class="sp-section-title">36-Month Cumulative Cost vs. Benefit Curve</h4>
-              <p class="text-xs text-slate-500">
+              <p class="text-xs text-[var(--sp-text-muted)]">
                 Updates live when What-If sensitivity sliders change
               </p>
             </div>
             @if (customScenario(); as cs) {
               <span
-                class="rounded-md bg-brand-50 border border-brand-200 px-2 py-0.5 text-[11px] font-mono font-semibold text-brand-700"
+                class="rounded-md bg-emerald-500/12 border border-emerald-500/30 px-2.5 py-0.5 text-[11px] font-mono font-semibold text-emerald-700 dark:text-emerald-300 sp-tabular"
               >
                 Live ROI: {{ cs.adjusted_roi_percent | number: '1.1-1' }}%
               </span>
@@ -102,7 +104,7 @@ import { ApiService } from '../../services/api.service';
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h4 class="sp-section-title">Interactive Sensitivity Analysis (What-If Simulator)</h4>
-            <p class="text-xs text-slate-500">
+            <p class="text-xs text-[var(--sp-text-muted)]">
               Stress-test cost overruns, schedule delays, and benefit realization against deterministic MCP math.
             </p>
           </div>
@@ -126,11 +128,11 @@ import { ApiService } from '../../services/api.service';
           </div>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 rounded-xl bg-slate-50 border border-slate-200/80 p-4">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 rounded-xl bg-[var(--sp-surface-2)] border border-[var(--sp-border)] p-4">
           <label class="space-y-1.5 block">
-            <div class="flex justify-between text-xs font-semibold text-ink-800">
+            <div class="flex justify-between text-xs font-semibold text-[var(--sp-text)]">
               <span>CapEx Overrun / Savings</span>
-              <span class="font-mono text-brand-700">
+              <span class="font-mono text-emerald-600 dark:text-emerald-400 sp-tabular">
                 {{ overrunPercent >= 0 ? '+' : '' }}{{ overrunPercent }}%
               </span>
             </div>
@@ -142,14 +144,14 @@ import { ApiService } from '../../services/api.service';
               step="5"
               [(ngModel)]="overrunPercent"
               (change)="runWhatIf()"
-              class="w-full accent-brand-600"
+              class="w-full accent-emerald-500 cursor-pointer"
             />
           </label>
 
           <label class="space-y-1.5 block">
-            <div class="flex justify-between text-xs font-semibold text-ink-800">
+            <div class="flex justify-between text-xs font-semibold text-[var(--sp-text)]">
               <span>Launch Delay</span>
-              <span class="font-mono text-brand-700">+{{ delayMonths }} months</span>
+              <span class="font-mono text-emerald-600 dark:text-emerald-400 sp-tabular">+{{ delayMonths }} months</span>
             </div>
             <input
               id="slider-delay"
@@ -159,14 +161,14 @@ import { ApiService } from '../../services/api.service';
               step="1"
               [(ngModel)]="delayMonths"
               (change)="runWhatIf()"
-              class="w-full accent-brand-600"
+              class="w-full accent-emerald-500 cursor-pointer"
             />
           </label>
 
           <label class="space-y-1.5 block">
-            <div class="flex justify-between text-xs font-semibold text-ink-800">
+            <div class="flex justify-between text-xs font-semibold text-[var(--sp-text)]">
               <span>Annual Benefit Variance</span>
-              <span class="font-mono text-brand-700">
+              <span class="font-mono text-emerald-600 dark:text-emerald-400 sp-tabular">
                 {{ benefitVariance >= 0 ? '+' : '' }}{{ benefitVariance }}%
               </span>
             </div>
@@ -178,7 +180,7 @@ import { ApiService } from '../../services/api.service';
               step="5"
               [(ngModel)]="benefitVariance"
               (change)="runWhatIf()"
-              class="w-full accent-brand-600"
+              class="w-full accent-emerald-500 cursor-pointer"
             />
           </label>
         </div>
@@ -187,7 +189,7 @@ import { ApiService } from '../../services/api.service';
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-xs">
             <thead>
-              <tr class="border-b border-slate-200 text-[11px] uppercase text-slate-500">
+              <tr class="border-b border-[var(--sp-border-strong)] text-[10.5px] uppercase tracking-wider text-[var(--sp-text-muted)]">
                 <th class="py-2 pr-3 font-semibold">Scenario</th>
                 <th class="py-2 px-3 font-semibold">Assumptions</th>
                 <th class="py-2 px-3 font-semibold">Adj. CapEx</th>
@@ -197,45 +199,45 @@ import { ApiService } from '../../services/api.service';
                 <th class="py-2 pl-3 font-semibold">Verdict Impact</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-slate-100">
+            <tbody class="divide-y divide-[var(--sp-border)]">
               @for (sc of displayedScenarios(); track sc.scenario_name) {
                 <tr
                   [ngClass]="
-                    sc.scenario_name === 'Custom What-If' ? 'bg-brand-50/50 font-medium' : ''
+                    sc.scenario_name === 'Custom What-If' ? 'bg-emerald-500/[0.08] font-medium' : ''
                   "
                 >
-                  <td class="py-2.5 pr-3 font-bold text-ink-900 whitespace-nowrap">
+                  <td class="py-2.5 pr-3 font-bold text-[var(--sp-text)] whitespace-nowrap">
                     {{ sc.scenario_name }}
                   </td>
-                  <td class="py-2.5 px-3 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                  <td class="py-2.5 px-3 font-mono text-[11px] text-[var(--sp-text-muted)] whitespace-nowrap sp-tabular">
                     {{ sc.cost_overrun_percent >= 0 ? '+' : '' }}{{ sc.cost_overrun_percent }}% cost ·
                     +{{ sc.launch_delay_months }}m ·
                     {{ sc.benefit_variance_percent >= 0 ? '+' : '' }}{{ sc.benefit_variance_percent }}% ben.
                   </td>
-                  <td class="py-2.5 px-3 font-mono whitespace-nowrap">
-                    {{ sc.adjusted_capex_usd | currency: 'USD' : 'symbol' : '1.0-0' }}
+                  <td class="py-2.5 px-3 font-mono text-[var(--sp-text)] whitespace-nowrap sp-tabular">
+                    {{ theme.formatMoney(sc.adjusted_capex_usd) }}
                   </td>
                   <td
-                    class="py-2.5 px-3 font-mono font-semibold whitespace-nowrap"
+                    class="py-2.5 px-3 font-mono font-semibold whitespace-nowrap sp-tabular"
                     [ngClass]="
                       sc.adjusted_net_three_year_value_usd >= 0
-                        ? 'text-emerald-700'
-                        : 'text-rose-700'
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-rose-600 dark:text-rose-400'
                     "
                   >
-                    {{ sc.adjusted_net_three_year_value_usd | currency: 'USD' : 'symbol' : '1.0-0' }}
+                    {{ theme.formatMoney(sc.adjusted_net_three_year_value_usd) }}
                   </td>
-                  <td class="py-2.5 px-3 font-mono font-bold whitespace-nowrap">
+                  <td class="py-2.5 px-3 font-mono font-bold text-[var(--sp-text)] whitespace-nowrap sp-tabular">
                     {{ sc.adjusted_roi_percent | number: '1.1-1' }}%
                   </td>
-                  <td class="py-2.5 px-3 font-mono whitespace-nowrap">
+                  <td class="py-2.5 px-3 font-mono text-[var(--sp-text-2)] whitespace-nowrap sp-tabular">
                     {{
                       sc.adjusted_payback_months !== null
                         ? (sc.adjusted_payback_months | number: '1.1-1') + ' mo'
                         : '36+ mo'
                     }}
                   </td>
-                  <td class="py-2.5 pl-3 text-[11px] text-slate-600">
+                  <td class="py-2.5 pl-3 text-[11px] text-[var(--sp-text-muted)]">
                     {{ sc.verdict_impact }}
                   </td>
                 </tr>
@@ -254,42 +256,42 @@ import { ApiService } from '../../services/api.service';
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
               <thead>
-                <tr class="border-b border-slate-200 text-[11px] uppercase text-slate-500">
+                <tr class="border-b border-[var(--sp-border-strong)] text-[10.5px] uppercase tracking-wider text-[var(--sp-text-muted)]">
                   <th class="py-2 pr-3 font-semibold">Role</th>
                   <th class="py-2 px-3 font-semibold text-right">Rate/Hr</th>
                   <th class="py-2 px-3 font-semibold text-right">Hours</th>
                   <th class="py-2 pl-3 font-semibold text-right">Subtotal</th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-slate-100">
+              <tbody class="divide-y divide-[var(--sp-border)]">
                 @for (r of activeOption().budget.roles; track r.role) {
                   <tr>
-                    <td class="py-2 pr-3 font-medium text-ink-800">{{ r.role }}</td>
-                    <td class="py-2 px-3 text-right font-mono text-slate-600">
-                      {{ r.hourly_rate_usd | currency: 'USD' : 'symbol' : '1.0-0' }}
+                    <td class="py-2.5 pr-3 font-medium text-[var(--sp-text)]">{{ r.role }}</td>
+                    <td class="py-2.5 px-3 text-right font-mono text-[var(--sp-text-muted)] sp-tabular">
+                      {{ theme.formatMoney(r.hourly_rate_usd) }}
                     </td>
-                    <td class="py-2 px-3 text-right font-mono text-slate-600">
+                    <td class="py-2.5 px-3 text-right font-mono text-[var(--sp-text-muted)] sp-tabular">
                       {{ r.hours }}
                     </td>
-                    <td class="py-2 pl-3 text-right font-mono font-semibold text-ink-900">
-                      {{ r.subtotal_usd | currency: 'USD' : 'symbol' : '1.0-0' }}
+                    <td class="py-2.5 pl-3 text-right font-mono font-semibold text-[var(--sp-text)] sp-tabular">
+                      {{ theme.formatMoney(r.subtotal_usd) }}
                     </td>
                   </tr>
                 }
-                <tr class="bg-slate-50">
-                  <td colspan="3" class="py-2 pr-3 font-semibold text-slate-700">
+                <tr class="bg-[var(--sp-surface-2)]/60">
+                  <td colspan="3" class="py-2.5 pr-3 font-semibold text-[var(--sp-text-2)]">
                     Contingency ({{ activeOption().budget.contingency_percent }}%)
                   </td>
-                  <td class="py-2 pl-3 text-right font-mono font-semibold text-slate-800">
-                    {{ activeOption().budget.contingency_usd | currency: 'USD' : 'symbol' : '1.0-0' }}
+                  <td class="py-2.5 pl-3 text-right font-mono font-semibold text-[var(--sp-text)] sp-tabular">
+                    {{ theme.formatMoney(activeOption().budget.contingency_usd) }}
                   </td>
                 </tr>
-                <tr class="bg-slate-100/80">
-                  <td colspan="3" class="py-2.5 pr-3 font-bold text-ink-900">
+                <tr class="bg-emerald-500/[0.08]">
+                  <td colspan="3" class="py-2.5 pr-3 font-bold text-[var(--sp-text)]">
                     Total CapEx ({{ activeOption().budget.region }})
                   </td>
-                  <td class="py-2.5 pl-3 text-right font-mono font-bold text-ink-900">
-                    {{ activeOption().budget.total_capex_usd | currency: 'USD' : 'symbol' : '1.0-0' }}
+                  <td class="py-2.5 pl-3 text-right font-mono font-bold text-emerald-700 dark:text-emerald-300 sp-tabular">
+                    {{ theme.formatMoney(activeOption().budget.total_capex_usd) }}
                   </td>
                 </tr>
               </tbody>
@@ -300,52 +302,52 @@ import { ApiService } from '../../services/api.service';
         <div class="sp-card p-5 space-y-3">
           <div>
             <h4 class="sp-section-title">Monthly Cloud &amp; Support OpEx</h4>
-            <p class="text-[11px] text-slate-500 mt-0.5">
+            <p class="text-[11px] text-[var(--sp-text-muted)] mt-0.5">
               {{ activeOption().budget.cloud_opex.tier_name }} ·
               {{ activeOption().budget.cloud_opex.provider }}
             </p>
           </div>
 
-          <dl class="space-y-2 text-xs pt-1">
+          <dl class="space-y-2.5 text-xs pt-1">
             <div class="flex justify-between">
-              <dt class="text-slate-600">Compute &amp; AI Inference</dt>
-              <dd class="font-mono font-semibold">
-                {{ activeOption().budget.cloud_opex.compute_monthly_usd | currency: 'USD' : 'symbol' : '1.0-0' }}
-              </dd>
-            </div>
-            <div class="flex justify-between">
-              <dt class="text-slate-600">Managed PostgreSQL / Vector DB</dt>
-              <dd class="font-mono font-semibold">
-                {{ activeOption().budget.cloud_opex.database_monthly_usd | currency: 'USD' : 'symbol' : '1.0-0' }}
+              <dt class="text-[var(--sp-text-muted)]">Compute &amp; AI Inference</dt>
+              <dd class="font-mono font-semibold text-[var(--sp-text)] sp-tabular">
+                {{ theme.formatMoney(activeOption().budget.cloud_opex.compute_monthly_usd) }}
               </dd>
             </div>
             <div class="flex justify-between">
-              <dt class="text-slate-600">Storage &amp; Networking</dt>
-              <dd class="font-mono font-semibold">
-                {{ activeOption().budget.cloud_opex.storage_network_monthly_usd | currency: 'USD' : 'symbol' : '1.0-0' }}
+              <dt class="text-[var(--sp-text-muted)]">Managed PostgreSQL / Vector DB</dt>
+              <dd class="font-mono font-semibold text-[var(--sp-text)] sp-tabular">
+                {{ theme.formatMoney(activeOption().budget.cloud_opex.database_monthly_usd) }}
               </dd>
             </div>
             <div class="flex justify-between">
-              <dt class="text-slate-600">Observability &amp; WAF/Vault</dt>
-              <dd class="font-mono font-semibold">
-                {{ activeOption().budget.cloud_opex.observability_security_monthly_usd | currency: 'USD' : 'symbol' : '1.0-0' }}
+              <dt class="text-[var(--sp-text-muted)]">Storage &amp; Networking</dt>
+              <dd class="font-mono font-semibold text-[var(--sp-text)] sp-tabular">
+                {{ theme.formatMoney(activeOption().budget.cloud_opex.storage_network_monthly_usd) }}
               </dd>
             </div>
-            <div class="flex justify-between pt-2 border-t border-slate-100">
-              <dt class="text-slate-600">Support &amp; Maintenance SLA</dt>
-              <dd class="font-mono font-semibold">
-                {{ activeOption().budget.support_maintenance_monthly_usd | currency: 'USD' : 'symbol' : '1.0-0' }}
+            <div class="flex justify-between">
+              <dt class="text-[var(--sp-text-muted)]">Observability &amp; WAF/Vault</dt>
+              <dd class="font-mono font-semibold text-[var(--sp-text)] sp-tabular">
+                {{ theme.formatMoney(activeOption().budget.cloud_opex.observability_security_monthly_usd) }}
               </dd>
             </div>
-            <div class="flex justify-between pt-2 border-t border-slate-200 text-ink-900 font-bold">
+            <div class="flex justify-between pt-2 border-t border-[var(--sp-border)]">
+              <dt class="text-[var(--sp-text-muted)]">Support &amp; Maintenance SLA</dt>
+              <dd class="font-mono font-semibold text-[var(--sp-text)] sp-tabular">
+                {{ theme.formatMoney(activeOption().budget.support_maintenance_monthly_usd) }}
+              </dd>
+            </div>
+            <div class="flex justify-between pt-2.5 border-t border-[var(--sp-border-strong)] text-[var(--sp-text)] font-bold">
               <dt>Total Monthly OpEx</dt>
-              <dd class="font-mono">
-                {{ activeOption().budget.total_monthly_opex_usd | currency: 'USD' : 'symbol' : '1.0-0' }}/mo
+              <dd class="font-mono text-emerald-600 dark:text-emerald-400 sp-tabular">
+                {{ theme.formatMoney(activeOption().budget.total_monthly_opex_usd) }}/mo
               </dd>
             </div>
           </dl>
 
-          <p class="text-[11px] text-slate-500 leading-relaxed pt-2 border-t border-slate-100">
+          <p class="text-[11px] text-[var(--sp-text-muted)] leading-relaxed pt-2 border-t border-[var(--sp-border)]">
             {{ activeOption().budget.cloud_opex.sizing_notes }}
           </p>
         </div>
@@ -356,18 +358,18 @@ import { ApiService } from '../../services/api.service';
         <h4 class="sp-section-title">Proactive Cost Optimization Suggestions</h4>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           @for (co of proposal.cost_optimizations; track co.title) {
-            <div class="sp-card-muted p-3.5 space-y-1.5">
+            <div class="sp-card-muted p-4 space-y-1.5">
               <div class="flex items-start justify-between gap-2">
-                <span class="text-xs font-bold text-ink-900">{{ co.title }}</span>
+                <span class="text-xs font-bold text-[var(--sp-text)]">{{ co.title }}</span>
                 <span
-                  class="shrink-0 rounded bg-emerald-50 border border-emerald-200 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-800"
+                  class="shrink-0 rounded-md bg-emerald-500/12 border border-emerald-500/30 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300 sp-tabular"
                 >
-                  Save {{ co.estimated_savings_usd | currency: 'USD' : 'symbol' : '1.0-0' }}
+                  Save {{ theme.formatMoney(co.estimated_savings_usd) }}
                 </span>
               </div>
-              <p class="text-xs text-slate-700 leading-relaxed">{{ co.approach }}</p>
-              <p class="text-[11px] text-slate-500">
-                <span class="font-semibold">Tradeoff:</span> {{ co.tradeoff_note }}
+              <p class="text-xs text-[var(--sp-text-2)] leading-relaxed">{{ co.approach }}</p>
+              <p class="text-[11px] text-[var(--sp-text-muted)]">
+                <span class="font-semibold text-[var(--sp-text-2)]">Tradeoff:</span> {{ co.tradeoff_note }}
               </p>
             </div>
           }
@@ -378,6 +380,7 @@ import { ApiService } from '../../services/api.service';
 })
 export class BudgetRoiTabComponent implements AfterViewInit, OnChanges, OnDestroy {
   readonly api = inject(ApiService);
+  readonly theme = inject(ThemeService);
   @Input({ required: true }) proposal!: ProposalReport;
 
   @ViewChild('budgetCanvas') budgetCanvas?: ElementRef<HTMLCanvasElement>;
@@ -394,6 +397,16 @@ export class BudgetRoiTabComponent implements AfterViewInit, OnChanges, OnDestro
 
   private budgetChart: Chart | null = null;
   private roiChart: Chart | null = null;
+
+  constructor() {
+    effect(() => {
+      this.theme.isDark();
+      this.theme.currency();
+      if (this.budgetCanvas && this.roiCanvas && this.proposal) {
+        this.renderCharts();
+      }
+    });
+  }
 
   activeOption(): DeliveryOption {
     const key = this.api.selectedOptionKey();
@@ -487,18 +500,13 @@ export class BudgetRoiTabComponent implements AfterViewInit, OnChanges, OnDestro
       return;
     }
     this.budgetChart?.destroy();
+
+    const dark = this.theme.isDark();
+    const spec = this.theme.currencySpec();
     const roles = this.activeOption().budget.roles;
-    const palette = [
-      '#0F172A',
-      '#1D4ED8',
-      '#0284C7',
-      '#0D9488',
-      '#4F46E5',
-      '#475569',
-      '#64748B',
-      '#94A3B8',
-      '#CBD5E1',
-    ];
+    const palette = dark
+      ? ['#10b981', '#14b8a6', '#f59e0b', '#38bdf8', '#84cc16', '#94a3b8', '#64748b', '#475569']
+      : ['#047857', '#0f766e', '#d97706', '#0369a1', '#4d7c0f', '#475569', '#64748b', '#94a3b8'];
 
     const isCompactViewport = typeof window !== 'undefined' && window.innerWidth < 640;
 
@@ -508,21 +516,25 @@ export class BudgetRoiTabComponent implements AfterViewInit, OnChanges, OnDestro
         labels: roles.map((r) => r.role),
         datasets: [
           {
-            data: roles.map((r) => r.subtotal_usd),
+            data: roles.map((r) => Math.round(r.subtotal_usd * spec.rate)),
             backgroundColor: roles.map((_, i) => palette[i % palette.length]),
-            borderWidth: 1,
-            borderColor: '#FFFFFF',
+            borderWidth: 2,
+            borderColor: dark ? '#10161f' : '#ffffff',
           },
         ],
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        cutout: '60%',
+        cutout: '62%',
         plugins: {
           legend: {
             position: isCompactViewport ? 'bottom' : 'right',
-            labels: { boxWidth: 10, font: { size: 10 }, color: '#334155' },
+            labels: {
+              boxWidth: 10,
+              font: { size: 10 },
+              color: dark ? '#cbd5e1' : '#334155',
+            },
           },
         },
       },
@@ -534,6 +546,13 @@ export class BudgetRoiTabComponent implements AfterViewInit, OnChanges, OnDestro
       return;
     }
     this.roiChart?.destroy();
+
+    const dark = this.theme.isDark();
+    const spec = this.theme.currencySpec();
+    const gridColor = dark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)';
+    const tickColor = dark ? '#8696ab' : '#64748b';
+    const legendColor = dark ? '#cbd5e1' : '#334155';
+
     const curve =
       this.liveCurve().length > 0
         ? this.liveCurve()
@@ -545,19 +564,19 @@ export class BudgetRoiTabComponent implements AfterViewInit, OnChanges, OnDestro
         labels: curve.map((p) => `M${p.month}`),
         datasets: [
           {
-            label: 'Cumulative Benefit ($)',
-            data: curve.map((p) => p.cumulative_benefit_usd),
-            borderColor: '#15803D',
-            backgroundColor: 'rgba(21, 128, 61, 0.08)',
+            label: `Cumulative Benefit (${spec.code})`,
+            data: curve.map((p) => Math.round(p.cumulative_benefit_usd * spec.rate)),
+            borderColor: dark ? '#10b981' : '#047857',
+            backgroundColor: dark ? 'rgba(16, 185, 129, 0.14)' : 'rgba(4, 120, 87, 0.10)',
             fill: true,
             tension: 0.25,
             pointRadius: 0,
             borderWidth: 2,
           },
           {
-            label: 'Cumulative Cost / TCO ($)',
-            data: curve.map((p) => p.cumulative_cost_usd),
-            borderColor: '#0F172A',
+            label: `Cumulative Cost / TCO (${spec.code})`,
+            data: curve.map((p) => Math.round(p.cumulative_cost_usd * spec.rate)),
+            borderColor: dark ? '#94a3b8' : '#334155',
             borderDash: [5, 4],
             fill: false,
             tension: 0.2,
@@ -565,9 +584,9 @@ export class BudgetRoiTabComponent implements AfterViewInit, OnChanges, OnDestro
             borderWidth: 2,
           },
           {
-            label: 'Net Cumulative Value ($)',
-            data: curve.map((p) => p.net_cumulative_value_usd),
-            borderColor: '#1D4ED8',
+            label: `Net Cumulative Value (${spec.code})`,
+            data: curve.map((p) => Math.round(p.net_cumulative_value_usd * spec.rate)),
+            borderColor: dark ? '#f59e0b' : '#d97706',
             fill: false,
             tension: 0.25,
             pointRadius: 0,
@@ -582,20 +601,21 @@ export class BudgetRoiTabComponent implements AfterViewInit, OnChanges, OnDestro
         scales: {
           x: {
             grid: { display: false },
-            ticks: { maxTicksLimit: 12, font: { size: 10 } },
+            ticks: { maxTicksLimit: 12, font: { size: 10 }, color: tickColor },
           },
           y: {
-            grid: { color: '#F1F5F9' },
+            grid: { color: gridColor },
             ticks: {
               font: { size: 10 },
-              callback: (v) => `$${Math.round(Number(v) / 1000)}k`,
+              color: tickColor,
+              callback: (v) => `${spec.symbol}${Math.round(Number(v) / 1000)}k`,
             },
           },
         },
         plugins: {
           legend: {
             position: 'bottom',
-            labels: { boxWidth: 12, font: { size: 11 } },
+            labels: { boxWidth: 12, font: { size: 11 }, color: legendColor },
           },
         },
       },

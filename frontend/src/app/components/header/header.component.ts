@@ -24,33 +24,37 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
   imports: [CommonModule, FormsModule],
   template: `
     <header
-      class="h-14 shrink-0 border-b border-slate-200/90 dark:border-slate-800 bg-white/95 dark:bg-[#111927]/95 backdrop-blur px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2"
+      class="h-14 shrink-0 border-b border-[var(--sp-border)] bg-[var(--sp-surface)]/95 backdrop-blur-md px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2 z-20"
     >
+      <!-- Brand Identity -->
       <div class="flex items-center gap-2.5 min-w-0">
         <div
-          class="h-8 w-8 rounded-lg bg-gradient-to-br from-brand-600 to-ink-900 text-white flex items-center justify-center font-bold text-xs tracking-tight shrink-0 shadow-sm"
+          class="h-8 w-8 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-700 text-white flex items-center justify-center shrink-0 shadow-[0_2px_8px_rgba(16,185,129,0.28)]"
           aria-hidden="true"
         >
-          SP
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="9" class="opacity-45" />
+            <polygon points="15.5,8.5 13.4,13.4 8.5,15.5 10.6,10.6" fill="currentColor" stroke="none" />
+          </svg>
         </div>
-        <div class="min-w-0">
-          <div class="flex items-center gap-2">
-            <h1 class="text-sm font-bold tracking-[-0.02em] text-ink-900 truncate">
-              ScopePilot AI
-            </h1>
-            <span class="hidden xl:inline-block text-[11px] font-medium text-slate-400">
-              Advisory &amp; Feasibility Studio
-            </span>
-          </div>
+        <div class="min-w-0 flex items-center gap-2.5">
+          <h1 class="text-[15px] font-bold tracking-[-0.02em] text-[var(--sp-text)] truncate">
+            ScopePilot<span class="text-emerald-600 dark:text-emerald-400 font-semibold ml-1">AI</span>
+          </h1>
+          <span class="hidden xl:inline-block h-3.5 w-px bg-[var(--sp-border-strong)]"></span>
+          <span class="hidden xl:inline-block text-[11px] font-medium text-[var(--sp-text-muted)] tracking-wide">
+            Executive Advisory &amp; Feasibility Studio
+          </span>
         </div>
       </div>
 
+      <!-- Utility & Action Controls -->
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
         <!-- Currency Switcher -->
         <select
           id="currency-select"
           aria-label="Display currency"
-          class="hidden sm:block rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0f1724] px-2 py-1.5 text-[11px] font-semibold text-ink-800 focus:border-brand-600 focus:outline-none"
+          class="hidden sm:block rounded-lg border border-[var(--sp-border-strong)] bg-[var(--sp-surface-2)] px-2 py-1.5 text-[11px] font-semibold text-[var(--sp-text-2)] focus:border-emerald-500 focus:outline-none cursor-pointer"
           [ngModel]="theme.currency()"
           (ngModelChange)="onCurrencyChange($event)"
         >
@@ -63,30 +67,40 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
         <button
           id="theme-toggle-btn"
           type="button"
-          class="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#152033] px-2 py-1.5 text-xs font-semibold text-ink-800 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-          [title]="theme.isDark() ? 'Switch to Light Theme' : 'Switch to Dark Theme'"
+          class="h-8 w-8 rounded-lg border border-[var(--sp-border-strong)] bg-[var(--sp-surface-2)] hover:bg-[var(--sp-surface-hover)] text-[var(--sp-text-2)] hover:text-[var(--sp-text)] flex items-center justify-center transition"
+          [title]="theme.isDark() ? 'Switch to Alabaster Light Theme' : 'Switch to Obsidian Dark Theme'"
+          [attr.aria-label]="theme.isDark() ? 'Switch to light theme' : 'Switch to dark theme'"
           (click)="toggleTheme()"
         >
-          {{ theme.isDark() ? '☀' : '☾' }}
+          @if (theme.isDark()) {
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="4" />
+              <path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41" />
+            </svg>
+          } @else {
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+            </svg>
+          }
         </button>
 
-        <!-- Live AI Model Connection Button -->
+        <!-- Live AI Model Connection Pill -->
         <button
           id="ai-settings-btn"
           type="button"
           class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition"
           [ngClass]="
             api.isLiveAiActive()
-              ? 'border-emerald-300/60 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-              : 'border-brand-300/60 bg-brand-600/10 text-brand-700 dark:text-blue-300'
+              ? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
+              : 'border-[var(--sp-border-strong)] bg-[var(--sp-surface-2)] text-[var(--sp-text-2)] hover:text-[var(--sp-text)] hover:bg-[var(--sp-surface-hover)]'
           "
           (click)="openAiModal()"
         >
           <span
-            class="h-2 w-2 rounded-full shrink-0"
-            [ngClass]="api.isLiveAiActive() ? 'bg-emerald-500' : 'bg-brand-600'"
+            class="h-1.5 w-1.5 rounded-full shrink-0"
+            [ngClass]="api.isLiveAiActive() ? 'bg-emerald-500' : 'bg-amber-500'"
           ></span>
-          <span class="max-w-[90px] sm:max-w-[150px] truncate">
+          <span class="max-w-[92px] sm:max-w-[155px] truncate">
             {{ api.activeModelLabel() }}
           </span>
         </button>
@@ -96,7 +110,7 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
           <button
             id="admin-panel-btn"
             type="button"
-            class="rounded-lg border border-amber-400/50 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 transition"
+            class="rounded-lg border border-amber-500/35 bg-amber-500/12 px-2.5 py-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 transition"
             (click)="openAdminModal()"
           >
             Admin
@@ -107,7 +121,7 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
         @if (firebase.user(); as u) {
           <div class="flex items-center gap-1.5">
             <span
-              class="hidden md:inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#152033] px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-ink-800"
+              class="hidden md:inline-flex items-center gap-1 rounded-md border border-[var(--sp-border-strong)] bg-[var(--sp-surface-2)] px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300"
               [title]="u.email || u.displayName || 'Signed in'"
             >
               {{ firebase.role() }}
@@ -115,7 +129,7 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
             <button
               id="signout-btn"
               type="button"
-              class="sp-btn-secondary px-2 py-1.5 text-[11px]"
+              class="sp-btn-secondary px-2.5 py-1.5 text-[11px]"
               (click)="firebase.signOutUser()"
             >
               Sign out
@@ -125,7 +139,7 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
           <button
             id="google-signin-btn"
             type="button"
-            class="sp-btn-primary px-2.5 sm:px-3 py-1.5 text-[11px]"
+            class="sp-btn-primary px-3 py-1.5 text-[11px]"
             (click)="firebase.signInWithGoogle()"
           >
             Sign in
@@ -147,14 +161,14 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
     <!-- Popup Blocked / Embedded Preview Sign-In Fallback Banner -->
     @if (firebase.needsExternalBrowser() && !firebase.isAuthenticated()) {
       <div
-        class="bg-amber-500/15 border-b border-amber-400/40 px-4 py-2 text-xs text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2"
+        class="bg-amber-500/12 border-b border-amber-500/30 px-4 py-2 text-xs text-amber-800 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2"
       >
         <span>{{ firebase.authError() || 'Google Sign-In requires a top-level browser tab.' }}</span>
         <a
           [href]="firebase.getStandaloneUrl()"
           target="_blank"
           rel="noopener noreferrer"
-          class="underline font-bold"
+          class="underline font-semibold"
         >
           Open in Browser to Sign In
         </a>
@@ -164,24 +178,24 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
     <!-- Live AI Provider Modal -->
     @if (api.showAiModal()) {
       <div
-        class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-[2px] p-0 sm:p-4"
+        class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-[3px] p-0 sm:p-4"
         (click)="closeAiModal()"
       >
         <div
-          class="w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl bg-white dark:bg-[#111927] border border-slate-200 dark:border-slate-800 shadow-2xl p-5 space-y-4 max-h-[90dvh] overflow-y-auto"
+          class="w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl bg-[var(--sp-surface)] border border-[var(--sp-border-strong)] shadow-2xl p-5 space-y-4 max-h-[90dvh] overflow-y-auto"
           (click)="$event.stopPropagation()"
         >
           <div class="flex items-start justify-between gap-3">
             <div>
-              <h2 class="text-sm font-bold text-ink-900">Connect Live AI Model</h2>
-              <p class="text-xs text-slate-500 mt-0.5">
+              <h2 class="text-sm font-bold text-[var(--sp-text)]">Connect Live AI Model</h2>
+              <p class="text-xs text-[var(--sp-text-muted)] mt-0.5 leading-relaxed">
                 Use Gemini, OpenAI, or Claude for unrestricted real-time consulting chat. Your API key stays only in your browser and is sent over HTTPS headers.
               </p>
             </div>
             <button
               type="button"
               aria-label="Close modal"
-              class="rounded-md p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              class="rounded-lg p-1.5 text-[var(--sp-text-muted)] hover:bg-[var(--sp-surface-hover)] hover:text-[var(--sp-text)] transition"
               (click)="closeAiModal()"
             >
               ✕
@@ -190,12 +204,12 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
 
           <div class="space-y-3">
             <label class="block space-y-1">
-              <span class="text-xs font-semibold text-ink-800">AI Provider</span>
+              <span class="text-xs font-semibold text-[var(--sp-text-2)]">AI Provider</span>
               <select
                 id="llm-provider-select"
                 [(ngModel)]="draftProvider"
                 (ngModelChange)="onProviderChange($event)"
-                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm sm:text-xs"
+                class="sp-input w-full px-3 py-2 text-sm sm:text-xs"
               >
                 <option value="gemini">Google Gemini (Free key via Google AI Studio)</option>
                 <option value="openai">OpenAI (GPT-4o / GPT-4o-mini)</option>
@@ -206,11 +220,11 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
 
             @if (draftProvider !== 'builtin') {
               <label class="block space-y-1">
-                <span class="text-xs font-semibold text-ink-800">Model</span>
+                <span class="text-xs font-semibold text-[var(--sp-text-2)]">Model</span>
                 <select
                   id="llm-model-select"
                   [(ngModel)]="draftModel"
-                  class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm sm:text-xs"
+                  class="sp-input w-full px-3 py-2 text-sm sm:text-xs"
                 >
                   @for (m of availableModels(); track m) {
                     <option [value]="m">{{ m }}</option>
@@ -219,14 +233,14 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
               </label>
 
               <label class="block space-y-1">
-                <span class="text-xs font-semibold text-ink-800">API Key</span>
+                <span class="text-xs font-semibold text-[var(--sp-text-2)]">API Key</span>
                 <input
                   id="llm-api-key-input"
                   type="password"
                   [(ngModel)]="draftApiKey"
                   autocomplete="off"
                   placeholder="Paste your API key..."
-                  class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm sm:text-xs font-mono"
+                  class="sp-input w-full px-3 py-2 text-sm sm:text-xs font-mono"
                 />
               </label>
             }
@@ -236,8 +250,8 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
                 class="rounded-lg border px-3 py-2 text-xs"
                 [ngClass]="
                   st.ok
-                    ? 'border-emerald-300/60 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                    : 'border-rose-300/60 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                    ? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                    : 'border-rose-500/35 bg-rose-500/12 text-rose-700 dark:text-rose-300'
                 "
               >
                 {{ st.message }}
@@ -245,11 +259,11 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
             }
           </div>
 
-          <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+          <div class="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-[var(--sp-border)]">
             @if (api.isLiveAiActive()) {
               <button
                 type="button"
-                class="sp-btn-secondary mr-auto text-rose-600"
+                class="sp-btn-secondary mr-auto text-rose-600 dark:text-rose-400"
                 (click)="disconnectAi()"
               >
                 Disconnect Key
@@ -281,51 +295,63 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
     <!-- Admin RBAC, Defaults & Rate Card Modal -->
     @if (api.showAdminModal() && firebase.isAdmin()) {
       <div
-        class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-[2px] p-0 sm:p-4"
+        class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-[3px] p-0 sm:p-4"
         (click)="api.showAdminModal.set(false)"
       >
         <div
-          class="w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl bg-white dark:bg-[#111927] border border-slate-200 dark:border-slate-800 shadow-2xl p-5 space-y-4 max-h-[90dvh] overflow-y-auto"
+          class="w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl bg-[var(--sp-surface)] border border-[var(--sp-border-strong)] shadow-2xl p-5 space-y-4 max-h-[90dvh] overflow-y-auto"
           (click)="$event.stopPropagation()"
         >
           <div class="flex items-start justify-between gap-3">
             <div>
-              <h2 class="text-sm font-bold text-ink-900">Admin Console (RBAC &amp; Pricing)</h2>
-              <p class="text-xs text-slate-500 mt-0.5">
+              <h2 class="text-sm font-bold text-[var(--sp-text)]">Admin Console (RBAC &amp; Pricing)</h2>
+              <p class="text-xs text-[var(--sp-text-muted)] mt-0.5">
                 Configure organization defaults, regional SQL rate cards, and user roles.
               </p>
             </div>
             <button
               type="button"
-              class="rounded-md p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              class="rounded-lg p-1.5 text-[var(--sp-text-muted)] hover:bg-[var(--sp-surface-hover)] hover:text-[var(--sp-text)] transition"
               (click)="api.showAdminModal.set(false)"
             >
               ✕
             </button>
           </div>
 
-          <!-- Admin Tabs -->
-          <div class="flex gap-1.5 border-b border-slate-200 dark:border-slate-800 pb-2">
+          <!-- Admin Segmented Tabs -->
+          <div class="inline-flex gap-1 rounded-xl bg-[var(--sp-surface-2)] border border-[var(--sp-border)] p-1">
             <button
               type="button"
-              class="rounded-lg px-3 py-1.5 text-xs font-semibold"
-              [ngClass]="adminTab() === 'defaults' ? 'bg-brand-600 text-white' : 'text-slate-500'"
+              class="rounded-lg px-3 py-1.5 text-xs font-semibold transition"
+              [ngClass]="
+                adminTab() === 'defaults'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'text-[var(--sp-text-muted)] hover:text-[var(--sp-text)]'
+              "
               (click)="adminTab.set('defaults')"
             >
               Defaults
             </button>
             <button
               type="button"
-              class="rounded-lg px-3 py-1.5 text-xs font-semibold"
-              [ngClass]="adminTab() === 'rates' ? 'bg-brand-600 text-white' : 'text-slate-500'"
+              class="rounded-lg px-3 py-1.5 text-xs font-semibold transition"
+              [ngClass]="
+                adminTab() === 'rates'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'text-[var(--sp-text-muted)] hover:text-[var(--sp-text)]'
+              "
               (click)="loadAdminRates()"
             >
               Rate Cards
             </button>
             <button
               type="button"
-              class="rounded-lg px-3 py-1.5 text-xs font-semibold"
-              [ngClass]="adminTab() === 'users' ? 'bg-brand-600 text-white' : 'text-slate-500'"
+              class="rounded-lg px-3 py-1.5 text-xs font-semibold transition"
+              [ngClass]="
+                adminTab() === 'users'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'text-[var(--sp-text-muted)] hover:text-[var(--sp-text)]'
+              "
               (click)="loadAdminUsers()"
             >
               RBAC Users
@@ -333,7 +359,7 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
           </div>
 
           @if (adminNotice(); as msg) {
-            <div class="rounded-lg border border-emerald-300/50 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
+            <div class="rounded-lg border border-emerald-500/35 bg-emerald-500/12 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
               {{ msg }}
             </div>
           }
@@ -341,8 +367,8 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
           @if (adminTab() === 'defaults') {
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label class="block space-y-1">
-                <span class="text-xs font-semibold text-ink-800">Default Region</span>
-                <select [(ngModel)]="draftDefaults.default_region" class="w-full rounded-lg border px-3 py-2 text-xs">
+                <span class="text-xs font-semibold text-[var(--sp-text-2)]">Default Region</span>
+                <select [(ngModel)]="draftDefaults.default_region" class="sp-input w-full px-3 py-2 text-xs">
                   <option value="MENA">MENA</option>
                   <option value="North America">North America</option>
                   <option value="Western Europe">Western Europe</option>
@@ -352,8 +378,8 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
               </label>
 
               <label class="block space-y-1">
-                <span class="text-xs font-semibold text-ink-800">Default Currency</span>
-                <select [(ngModel)]="draftDefaults.default_currency" class="w-full rounded-lg border px-3 py-2 text-xs">
+                <span class="text-xs font-semibold text-[var(--sp-text-2)]">Default Currency</span>
+                <select [(ngModel)]="draftDefaults.default_currency" class="sp-input w-full px-3 py-2 text-xs">
                   @for (c of currencyCodes; track c) {
                     <option [value]="c">{{ c }}</option>
                   }
@@ -361,19 +387,19 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
               </label>
 
               <label class="block space-y-1">
-                <span class="text-xs font-semibold text-ink-800">Default Contingency (%)</span>
+                <span class="text-xs font-semibold text-[var(--sp-text-2)]">Default Contingency (%)</span>
                 <input
                   type="number"
                   min="0"
                   max="40"
                   [(ngModel)]="draftDefaults.default_contingency_percent"
-                  class="w-full rounded-lg border px-3 py-2 text-xs font-mono"
+                  class="sp-input w-full px-3 py-2 text-xs font-mono"
                 />
               </label>
 
               <label class="block space-y-1">
-                <span class="text-xs font-semibold text-ink-800">Preferred Strategy</span>
-                <select [(ngModel)]="draftDefaults.default_strategy" class="w-full rounded-lg border px-3 py-2 text-xs">
+                <span class="text-xs font-semibold text-[var(--sp-text-2)]">Preferred Strategy</span>
+                <select [(ngModel)]="draftDefaults.default_strategy" class="sp-input w-full px-3 py-2 text-xs">
                   <option value="Hybrid">Hybrid</option>
                   <option value="Build">Build</option>
                   <option value="Buy">Buy</option>
@@ -390,11 +416,11 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
           @if (adminTab() === 'rates') {
             <div class="space-y-3">
               <div class="flex items-center gap-2">
-                <span class="text-xs font-semibold text-ink-800">Region:</span>
+                <span class="text-xs font-semibold text-[var(--sp-text-2)]">Region:</span>
                 <select
                   [(ngModel)]="adminRateRegion"
                   (ngModelChange)="loadAdminRates()"
-                  class="rounded-lg border px-2.5 py-1.5 text-xs"
+                  class="sp-input px-2.5 py-1.5 text-xs"
                 >
                   <option value="MENA">MENA</option>
                   <option value="North America">North America</option>
@@ -405,15 +431,15 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
               </div>
               <div class="space-y-2 max-h-64 overflow-y-auto">
                 @for (r of adminRates(); track r.id) {
-                  <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2">
-                    <span class="text-xs font-medium text-ink-800">{{ r.role }}</span>
+                  <div class="flex items-center justify-between gap-2 rounded-lg border border-[var(--sp-border)] bg-[var(--sp-surface-2)] px-3 py-2">
+                    <span class="text-xs font-medium text-[var(--sp-text)]">{{ r.role }}</span>
                     <div class="flex items-center gap-2">
                       <input
                         type="number"
                         min="20"
                         max="500"
                         [(ngModel)]="r.hourly_rate_usd"
-                        class="w-24 rounded border px-2 py-1 text-xs font-mono text-right"
+                        class="sp-input w-24 px-2 py-1 text-xs font-mono text-right"
                       />
                       <button
                         type="button"
@@ -432,20 +458,20 @@ const PROVIDER_MODELS: Record<Exclude<LlmProviderOption, 'builtin'>, string[]> =
           @if (adminTab() === 'users') {
             <div class="space-y-2 max-h-64 overflow-y-auto">
               @if (adminUsers().length === 0) {
-                <p class="text-xs text-slate-500">
+                <p class="text-xs text-[var(--sp-text-muted)]">
                   Signed-in users appear here automatically once they authenticate with Google.
                 </p>
               }
               @for (u of adminUsers(); track u.uid) {
-                <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2">
+                <div class="flex items-center justify-between gap-2 rounded-lg border border-[var(--sp-border)] bg-[var(--sp-surface-2)] px-3 py-2">
                   <div class="min-w-0">
-                    <div class="text-xs font-semibold text-ink-900 truncate">{{ u.display_name }}</div>
-                    <div class="text-[11px] text-slate-500 truncate">{{ u.email }}</div>
+                    <div class="text-xs font-semibold text-[var(--sp-text)] truncate">{{ u.display_name }}</div>
+                    <div class="text-[11px] text-[var(--sp-text-muted)] truncate">{{ u.email }}</div>
                   </div>
                   <select
                     [ngModel]="u.role"
                     (ngModelChange)="changeUserRole(u.uid, $event)"
-                    class="rounded-lg border px-2 py-1 text-xs font-semibold"
+                    class="sp-input px-2 py-1 text-xs font-semibold"
                   >
                     <option value="client">Client</option>
                     <option value="consultant">Consultant</option>

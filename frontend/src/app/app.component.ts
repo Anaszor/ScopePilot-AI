@@ -1,3 +1,4 @@
+import { CommonModule } from '@angular/common';
 import { Component, OnInit, inject } from '@angular/core';
 
 import { ChatPaneComponent } from './components/chat-pane/chat-pane.component';
@@ -8,7 +9,7 @@ import { ApiService } from './services/api.service';
 @Component({
   selector: 'sp-root',
   standalone: true,
-  imports: [HeaderComponent, ChatPaneComponent, ProposalDashboardComponent],
+  imports: [CommonModule, HeaderComponent, ChatPaneComponent, ProposalDashboardComponent],
   templateUrl: './app.component.html',
 })
 export class AppComponent implements OnInit {

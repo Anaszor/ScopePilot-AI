@@ -9,11 +9,11 @@ import { FirebaseService } from '../../services/firebase.service';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+    <div class="flex flex-wrap items-center gap-1.5 shrink-0">
       <button
         id="save-cloud-btn"
         type="button"
-        class="sp-btn-accent px-2.5 sm:px-3.5 py-1.5"
+        class="sp-btn-accent px-3 py-1.5 text-[11px]"
         [disabled]="saving()"
         (click)="saveToCloud()"
       >
@@ -30,7 +30,7 @@ import { FirebaseService } from '../../services/firebase.service';
         [href]="api.getExportUrl(proposalId, 'pdf')"
         target="_blank"
         rel="noopener"
-        class="sp-btn-primary px-2.5 sm:px-3.5 py-1.5"
+        class="sp-btn-primary px-3 py-1.5 text-[11px]"
       >
         PDF <span class="hidden sm:inline">Report</span>
       </a>
@@ -39,16 +39,16 @@ import { FirebaseService } from '../../services/firebase.service';
         [href]="api.getExportUrl(proposalId, 'xlsx')"
         target="_blank"
         rel="noopener"
-        class="sp-btn-secondary px-2.5 sm:px-3.5 py-1.5"
+        class="sp-btn-secondary px-2.5 py-1.5 text-[11px]"
       >
-        Excel <span class="hidden sm:inline">(.xlsx)</span>
+        Excel <span class="hidden sm:inline">.xlsx</span>
       </a>
       <a
         id="export-json-link"
         [href]="api.getExportUrl(proposalId, 'json')"
         target="_blank"
         rel="noopener"
-        class="sp-btn-secondary px-2.5 sm:px-3.5 py-1.5"
+        class="sp-btn-secondary px-2.5 py-1.5 text-[11px]"
       >
         JSON
       </a>
