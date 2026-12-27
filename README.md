@@ -1,6 +1,8 @@
 # ScopePilot AI — Multi-Agent Advisory, Feasibility Study & Project Estimation Platform
 
 [![Live App](https://img.shields.io/badge/Live%20App-scopepilot--studio.cloud.run-047857?style=for-the-badge)](https://scopepilot-studio.cloud.run)
+[![Datasets](https://img.shields.io/badge/Empirical%20Datasets-17%20Sources%20%C2%B7%2011%2C427%20Rows-059669?style=for-the-badge)](docs/DATASETS_AND_EVIDENCE.md)
+[![CI](https://github.com/Anaszor/ScopePilot-AI/actions/workflows/ci.yml/badge.svg)](https://github.com/Anaszor/ScopePilot-AI/actions/workflows/ci.yml)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?style=for-the-badge&logo=fastapi&logoColor=white)](backend/)
 [![Angular](https://img.shields.io/badge/Angular-19%20Standalone-DD0031?style=for-the-badge&logo=angular&logoColor=white)](frontend/)
 [![LangGraph](https://img.shields.io/badge/LangGraph-6%20Agents-111827?style=for-the-badge)](backend/app/agents/)
@@ -12,7 +14,8 @@
 - **Honest 5-Pillar Feasibility Verdict** (`Go`, `Conditional Go`, or **`No-Go`** when budget, timeline, or ROI fail)
 - **Deterministic Financial Math** (Regional SQL Rate Cards, CapEx, Cloud OpEx, 3-Year TCO, ROI %, Break-Even Payback, Live What-If Sliders — *the LLM never invents numbers*)
 - **Proactive Advisory Additions** (1–2 Week Quick Wins, Blind-Spot Gap Analysis, Cost Optimizations, Risks & Mitigations, and *"What must be changed to be feasible?"* remediation plans)
-- **1,200-Row Ground-Truth Feasibility Dataset** (`450 Go` · `402 Conditional Go` · `348 No-Go`) downloadable in CSV & JSONL
+- **17 Real Open-Access Empirical Datasets + Evidence Registry** (**11,427 normalized benchmark records** backed by **65,000+ raw rows**: 9 PROMISE/SEACRAFT effort suites · 3 Kaggle risk/feasibility suites · Stack Overflow 2026 Survey + Kaggle 22.7k salaries · PROMISE_exp + Kaggle requirements · 1,200 deterministic Go/No-Go cases — see [**`docs/DATASETS_AND_EVIDENCE.md`**](docs/DATASETS_AND_EVIDENCE.md))
+- **Enterprise Ownership & API Security** (IDOR-isolated sessions/proposals, Firebase Auth RBAC, OWASP headers, sliding-window rate limits, live Admin Security Audit Log)
 - **Board-Ready Exports & Cloud Sync** (Executive PDF Report, 7-Sheet Excel `.xlsx`, JSON, Firebase Auth RBAC & Firestore persistence)
 
 > **Try it live right now:** **[https://scopepilot-studio.cloud.run](https://scopepilot-studio.cloud.run)** *(no installation or API key required — optionally connect your own Gemini, OpenAI, or Claude key inside the app).*
@@ -112,13 +115,16 @@ Switch to the **Budget, ROI & What-If** tab (and **Roadmap, Gaps & Risks** tab):
 
 ---
 
-### Step 6 — Explore & Download the 1,200-Row Feasibility Dataset
-Click **Dataset** in the top navigation bar to open the **ScopePilot Feasibility Dataset Explorer**:
-- Filter all **1,200 ground-truth cases** by verdict: **All (1,200)** · **Go (450)** · **Conditional Go (402)** · **No-Go (348)**.
-- Click **Run →** on any row to immediately test that exact brief inside ScopePilot's multi-agent pipeline.
-- Click **Download CSV** or **Download JSONL** to use the dataset for LoRA fine-tuning, benchmarking, or analytics.
+### Step 6 — Explore & Download All 17 Empirical Datasets (6-Tab Explorer)
+Click **Dataset** in the top navigation bar to open the **Empirical Benchmarks & Dataset Explorer (11,427 Normalized Records)**:
+- **PROMISE Effort (1,030):** Browse 9 peer-reviewed historical IT project datasets (`China`, `Kitchenham/CSC`, `NASA93`, `Desharnais`, `COCOMO81`, `Maxwell`, `Miyazaki94`, `Albrecht`, `Kemerer`) with Zenodo DOIs and MENA/NA cost benchmarks.
+- **Kaggle Risk (7,745):** Explore real project delivery risk & cost-feasibility evaluations across 3 bundled Kaggle suites (`ai_pm_delivery_risk`, `pm_risk_raw`, `eng_cost_feasibility`).
+- **SO 2026 Rates (83):** Inspect empirical compensation & consulting hourly rates across 6 global regions (`MENA`, `North America`, `Western Europe`, `APAC`, `LATAM`, `Global`) derived from **30,903 Stack Overflow 2026 respondents** + **22,770 Kaggle salaries**.
+- **Requirements (1,369):** Filter real Functional & Non-Functional requirements (`Security`, `Performance`, `Legal`, `Usability`, `Availability`, etc.) from `PROMISE_exp` & Kaggle.
+- **Feasibility (1,200):** Filter **Go (450)** · **Conditional Go (402)** · **No-Go (348)** scenarios and click **Run →** on any row to test it live in chat.
+- **Sources & DOIs:** Direct academic citations, licenses, Zenodo DOIs, and Kaggle links — with one-click **CSV / JSONL** downloads on every tab.
 
-![1,200-Row Consulting Feasibility Dataset Explorer](docs/screenshots/06-dataset-explorer.png)
+![Empirical Benchmarks & Feasibility Dataset Explorer](docs/screenshots/06-dataset-explorer.png)
 
 ---
 
@@ -219,10 +225,10 @@ npm start
 | `GET` / `DELETE` | `/api/proposals/{proposal_id}` | Fetches or deletes a caller-owned `ProposalReport` |
 | `POST` | `/api/proposals/{proposal_id}/sensitivity` | Recalculates deterministic What-If ROI, payback, and 36-month cashflow curve via MCP |
 | `GET` | `/api/proposals/{proposal_id}/export?format=pdf\|xlsx\|json` | Downloads Executive PDF, 7-sheet Excel workbook, or JSON (ownership verified) |
-| `GET` | `/api/dataset/catalog` | Returns the machine-readable manifest of all **3,199 bundled records**, DOIs, citations & external resources |
-| `GET` | `/api/dataset/benchmarks?dataset=effort\|requirements` | Queries **1,030 real PROMISE/SEACRAFT historical projects** and **969 PROMISE_exp requirements** |
+| `GET` | `/api/dataset/catalog` | Returns the machine-readable manifest of all **17 empirical sources (11,427 normalized records)**, DOIs & citations |
+| `GET` | `/api/dataset/benchmarks?dataset=effort\|risk\|rates\|requirements` | Queries **1,030 PROMISE effort projects**, **7,745 Kaggle risk/feasibility records**, **Stack Overflow 2026 rates**, and **PROMISE_exp requirements** |
 | `GET` | `/api/dataset/summary` | Returns 1,200-row feasibility dataset distribution & filtered samples (`?verdict=No-Go&domain=...`) |
-| `GET` | `/api/dataset/download?dataset=feasibility\|effort\|requirements&format=csv\|jsonl` | Downloads any bundled dataset (feasibility, real effort benchmarks, or real requirements) as CSV or JSONL |
+| `GET` | `/api/dataset/download?dataset=feasibility\|effort\|risk\|rates\|requirements\|kaggle_salaries\|kaggle_requirements&format=csv\|jsonl` | Downloads any bundled empirical or feasibility dataset as CSV or JSONL |
 | `GET` / `PUT` | `/api/settings/defaults`, `/api/admin/*`, `/api/admin/audit-log` | Workspace defaults, RBAC user roles, SQL rate-card editor, and live Security Audit Log (Admin only) |
 
 ---
@@ -241,25 +247,27 @@ npm start
 
 ## Empirical Benchmarks, Evidence & PyTorch LoRA (`docs/DATASETS_AND_EVIDENCE.md` & `ml_training/`)
 
-ScopePilot AI ships with **3,199 verified benchmark records** backed by **10 peer-reviewed open-access PROMISE / SEACRAFT research datasets** plus a **1,200-row deterministic feasibility suite**. See [**`docs/DATASETS_AND_EVIDENCE.md`**](docs/DATASETS_AND_EVIDENCE.md) for full academic DOIs, statistical summaries, licenses, and external Kaggle / Stack Overflow Developer Survey resources.
+ScopePilot AI ships with **17 real, open-access empirical datasets** bundled directly in [`ml_training/dataset/`](ml_training/dataset/) (**11,427 normalized benchmark records** backed by **65,000+ raw rows**). See [**`docs/DATASETS_AND_EVIDENCE.md`**](docs/DATASETS_AND_EVIDENCE.md) for every academic DOI, Zenodo link, Kaggle link, license, and statistical summary.
 
-| Bundled Corpus | Records | Provenance |
-|---|---|---|
-| **Empirical Software Effort Benchmarks** (`China` 499 · `Kitchenham/CSC` 145 · `NASA93` 93 · `Desharnais` 81 · `COCOMO81` 63 · `Maxwell` 62 · `Miyazaki94` 48 · `Albrecht` 24 · `Kemerer` 15) | **1,030** | Real Peer-Reviewed Research Data (Zenodo DOIs & PROMISE) |
-| **Software Requirements & NFR Corpus** (`PROMISE_exp`: 444 Functional + 525 Non-Functional across 11 NFR classes) | **969** | Real Peer-Reviewed Research Data (SBES 2019 · CC BY-SA 3.0) |
-| **ScopePilot Feasibility Scenarios** (`450 Go` · `402 Conditional Go` · `348 No-Go`) | **1,200** | Deterministic Engine Synthetic Corpus |
+| Bundled Corpus | Normalized Rows (Raw) | Provenance & Files |
+|---|---:|---|
+| **PROMISE / SEACRAFT Effort Benchmarks** (`China` 499 · `Kitchenham/CSC` 145 · `NASA93` 93 · `Desharnais` 81 · `COCOMO81` 63 · `Maxwell` 62 · `Miyazaki94` 48 · `Albrecht` 24 · `Kemerer` 15) | **1,030** *(1,030)* | Peer-Reviewed Research Data (Zenodo DOIs · [`effort_benchmarks.csv`](ml_training/dataset/benchmarks/effort_benchmarks.csv)) |
+| **Kaggle Project Delivery Risk & Cost Feasibility** (`ai_pm_delivery_risk` 500 · `pm_risk_raw` 4,000 · `eng_cost_feasibility` 3,245) | **7,745** *(7,745)* | Bundled Kaggle Open Data ([`kaggle_risk_feasibility.csv`](ml_training/dataset/benchmarks/kaggle_risk_feasibility.csv)) |
+| **Global Developer Compensation & Consulting Rates** (Stack Overflow 2026 `30,903` respondents / `12,806` salaries + Kaggle `22,770` software salaries) | **83** *(53,673)* | `StackExchange/Survey` 2026 ODbL 1.0 + Kaggle ([`stackoverflow_2026_rate_benchmarks.csv`](ml_training/dataset/benchmarks/stackoverflow_2026_rate_benchmarks.csv) · [`kaggle_salary_role_benchmarks.csv`](ml_training/dataset/benchmarks/kaggle_salary_role_benchmarks.csv)) |
+| **Software Requirements & NFR Corpus** (`PROMISE_exp` 969 + Kaggle `goktuggelmis` 400 + raw `iamvaibhav100` 977) | **1,369** *(2,346)* | SBES 2019 CC BY-SA 3.0 + Kaggle ([`software_requirements_promise.csv`](ml_training/dataset/benchmarks/software_requirements_promise.csv) · [`kaggle_requirements_extra.csv`](ml_training/dataset/benchmarks/kaggle_requirements_extra.csv)) |
+| **ScopePilot Feasibility Scenarios** (`450 Go` · `402 Conditional Go` · `348 No-Go`) | **1,200** *(1,200)* | Deterministic Engine Suite ([`scopepilot_feasibility_dataset.csv`](ml_training/dataset/scopepilot_feasibility_dataset.csv)) |
+| **Total Bundled in GitHub** | **11,427** *(65,994)* | **17 Real Open-Access Sources + 1 Deterministic Suite** |
 
 ```bash
-# 1. Re-run empirical PROMISE/SEACRAFT benchmark ingestion (produces CSV, JSONL & dataset_catalog.json)
+# 1. Re-run empirical PROMISE/SEACRAFT, Stack Overflow 2026 & Kaggle benchmark ingestion
+python ml_training/dataset/ingest_kaggle.py
+python ml_training/dataset/ingest_stackoverflow.py
 python ml_training/dataset/ingest_benchmarks.py
 
-# 2. Optional: Import locally downloaded Kaggle Risk or Stack Overflow Survey CSVs
-python ml_training/dataset/ingest_benchmarks.py --import-kaggle-csv /path/to/file.csv --kind risk
-
-# 3. Regenerate 1,200 stratified Go / Conditional Go / No-Go records (CSV + JSONL)
+# 2. Regenerate 1,200 stratified Go / Conditional Go / No-Go records (CSV + JSONL)
 python ml_training/dataset/generate_dataset.py --count 1200
 
-# 4. Fine-tune dual-head LoRA classifier (DistilBERT or DeBERTa-v3-small) & evaluate
+# 3. Fine-tune dual-head LoRA classifier (DistilBERT or DeBERTa-v3-small) & evaluate
 python ml_training/train_lora.py --model-name distilbert-base-uncased --epochs 4
 python ml_training/evaluate.py
 ```
